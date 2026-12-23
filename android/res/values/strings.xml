@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="channel_coo">Coo 说话</string>
+  <string name="channel_stay">保持连接</string>
+  <string name="staying">和「%s」连着</string>
+  <string name="reply">回复</string>
+  <string name="me">我</string>
+</resources>

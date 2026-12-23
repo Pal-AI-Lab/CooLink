@@ -1,0 +1,4 @@
+[submodule "vendor/coopanion"]
+	path = vendor/coopanion
+	url = https://github.com/Pal-AI-Lab/Coopanion.git
+	branch = dev/0.3.0

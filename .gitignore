@@ -1,0 +1,9 @@
+node_modules/
+dist/
+scratch/
+# 从 Coopanion 同步来的桌宠页代码与形象贴图,scripts/sync-pet.mjs 生成
+/pet/
+*.apk
+*.aab
+*.keystore
+/gen/

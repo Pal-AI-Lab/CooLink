@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content, user-scalable=no">
+<title>CooLink</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/pet.css">
+<link rel="stylesheet" href="/app/style.css">
+</head>
+<body class="app" data-page="talk">
+<div id="other" class="other" hidden></div>
+<div id="wall"><canvas id="sea"></canvas><i class="swell s1"></i><i class="swell s2"></i></div>
+<div id="glow"></div>
+<!-- the floor Coo stands on: a page once pulled up, the answers to a question, the input bar and the tabs -->
+<section id="panel" data-page="talk">
+  <button class="grab" type="button" aria-label="调整高度"><i></i></button>
+  <div id="pages"></div>
+  <div id="answers" hidden></div>
+  <form id="composer">
+    <div class="c-field">
+      <div class="c-listen" id="listen" hidden><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span></span></div>
+      <div class="c-thumbs" id="thumbs" hidden></div>
+      <div class="c-row">
+        <textarea id="text" rows="1" enterkeyhint="send" autocomplete="off"></textarea>
+        <button class="c-in" type="button" id="btnImage" aria-label="添加图片"></button>
+      </div>
+    </div>
+    <button class="c-main" type="button" id="btnMain"></button>
+    <input type="file" id="imageFile" accept="image/*" multiple hidden>
+  </form>
+  <nav id="nav"></nav>
+</section>
+<!-- the body (its shadow and particles too), run by its figure pack in a sandboxed frame (/web/body-host.js) -->
+<div class="stage" id="stage"><div class="figure-layer" id="figureLayer"></div></div>
+<header id="top"><button id="btnLink" type="button" hidden></button></header>
+<div class="tools" id="toolsL" hidden></div><div class="tools" id="toolsR" hidden></div>
+<div class="bubble heard said" id="said" hidden></div>
+<div class="bubble" id="bubble" role="status" aria-live="polite" hidden></div>
+<div id="banner" class="banner" hidden></div>
+<script type="module" src="/app/main.js"></script>
+</body>
+</html>

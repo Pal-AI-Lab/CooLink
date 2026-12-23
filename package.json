@@ -1,0 +1,28 @@
+{
+  "name": "coolink",
+  "version": "0.1.0-beta.1",
+  "private": true,
+  "type": "module",
+  "description": "Coo on the phone: the mobile companion of Coopanion",
+  "author": "Pal AI Lab",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "sync": "node scripts/sync-pet.mjs && node scripts/sync-link.mjs",
+    "dev": "node scripts/serve.mjs",
+    "build:preview": "node scripts/build-preview.mjs",
+    "build:android": "node scripts/build-android.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "fflate": "0.8.3",
+    "jsqr": "^1.4.0",
+    "sharp": "^0.35.6"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Pal-AI-Lab/CooLink.git"
+  }
+}

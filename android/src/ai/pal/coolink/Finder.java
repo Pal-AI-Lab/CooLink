@@ -1,0 +1,67 @@
+package ai.pal.coolink;
+
+import android.content.Context;
+import android.net.nsd.NsdManager;
+import android.net.nsd.NsdServiceInfo;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
+import java.net.Inet6Address;
+import java.net.InetAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Map;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Looks for computers with a Coo on the home network: what Core announces as `_cortico-link._tcp`. */
+final class Finder {
+  interface Found { void at(JSONObject computer); }
+  private static final String TYPE = "_cortico-link._tcp";
+  private static final long LOOK_MS = 8000;
+  private final NsdManager nsd;
+  private final Handler main = new Handler(Looper.getMainLooper());
+  Finder(Context c) { nsd = c.getSystemService(NsdManager.class); }
+
+  /** Tells each computer as it answers, and says when it has listened long enough. */
+  void look(Found found, Runnable done) {
+    // the system resolves one at a time
+    ArrayDeque<NsdServiceInfo> waiting = new ArrayDeque<>();
+    boolean[] busy = {false}, over = {false};
+    Runnable[] next = {null};
+    next[0] = () -> {
+      NsdServiceInfo s = busy[0] || over[0] ? null : waiting.poll();
+      if (s == null) return;
+      busy[0] = true;
+      nsd.resolveService(s, new NsdManager.ResolveListener() {
+        private void on() { main.post(() -> { busy[0] = false; next[0].run(); }); }
+        @Override public void onResolveFailed(NsdServiceInfo i, int code) { Log.w(Body.TAG, "resolve " + i.getServiceName() + ": " + code); on(); }
+        @Override public void onServiceResolved(NsdServiceInfo i) {
+          JSONObject c = computer(i);
+          main.post(() -> { if (c != null && !over[0]) found.at(c); });
+          on();
+        }
+      });
+    };
+    NsdManager.DiscoveryListener listener = new NsdManager.DiscoveryListener() {
+      @Override public void onServiceFound(NsdServiceInfo i) { main.post(() -> { waiting.add(i); next[0].run(); }); }
+      @Override public void onServiceLost(NsdServiceInfo i) { }
+      @Override public void onDiscoveryStarted(String t) { }
+      @Override public void onDiscoveryStopped(String t) { }
+      @Override public void onStartDiscoveryFailed(String t, int code) { Log.w(Body.TAG, "looking failed: " + code); }
+      @Override public void onStopDiscoveryFailed(String t, int code) { }
+    };
+    nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener);
+    main.postDelayed(() -> { over[0] = true; nsd.stopServiceDiscovery(listener); done.run(); }, LOOK_MS);
+  }
+
+  private static JSONObject computer(NsdServiceInfo i) {
+    InetAddress at = i.getHost();
+    if (at == null) return null;
+    String host = at.getHostAddress();
+    if (at instanceof Inet6Address) host = "[" + host.replaceAll("%.*", "") + "]";
+    Map<String, byte[]> txt = i.getAttributes();
+    try { return new JSONObject().put("id", text(txt.get("id"), "")).put("name", i.getServiceName()).put("address", host + ":" + i.getPort()); } catch (JSONException e) { return null; }
+  }
+  private static String text(byte[] b, String none) { return b == null ? none : new String(b, StandardCharsets.UTF_8); }
+}
