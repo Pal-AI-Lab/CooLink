@@ -40,8 +40,8 @@ export function createDial({ label, cls = '', ruler = false, onTurn, onRest }) {
   }
 
   /* ---------- turning ---------- */
-  /** At rest for a moment, and let go of: turned by a hand, whoever listens hears of it. */
-  const later = () => { clearTimeout(timer); timer = setTimeout(() => { if (held || drag?.moved) return; const own = !mute; mute = false; if (own) onRest?.(at); }, REST_MS); };
+  /** At rest for a moment, and let go of: turned by a hand, whoever listens hears of it. Only a hand ends `mute`: on a busy phone the app's own turning may stand still for longer than this and then go on. */
+  const later = () => { clearTimeout(timer); timer = setTimeout(() => { if (held || drag?.moved) return; if (!mute) onRest?.(at); }, REST_MS); };
   /** Turned by the app: nobody is told. */
   function turnTo(i, behavior) {
     at = i; mark(); mute = true;

@@ -26,13 +26,15 @@ const nameOf = (n) => S.of(n) ?? '';
 
 /** `tryOn(skin)`: Coo shows it without wearing it, null for what it wears. `worn()`: a look was put on for good. */
 export function createDress({ stage, tools, store, sfx, buzz, close, tryOn, wearSkin, worn, platform }) {
-  const el = make('div', { className: 'page dress', innerHTML: `<div class="w-body scroll"><div class="w-more"></div></div>
-    <div class="w-acts"><button class="d-pill" type="button" data-revert>${S.revert}</button><button class="d-pill primary" type="button" data-wear></button></div>
+  const el = make('div', { className: 'page dress', innerHTML: `<div class="w-body scroll"></div>
+    <div class="w-acts"><button class="d-pill" type="button" data-revert>${S.revert}</button><button class="d-pill primary" type="button" data-wear>${icons.check}<span></span></button></div>
     <input type="file" accept=".zip,application/zip" hidden>` });
   const star = button({ className: 'p-act', innerHTML: icons.star }, save);
   star.dataset.save = '';
   el.dataset.page = 'dress'; el.prepend(head(S.nav.dress, close, star));
-  const $ = (s) => el.querySelector(s), file = $('input'), more = $('.w-more'), go = $('[data-wear]'), revert = $('[data-revert]');
+  const $ = (s) => el.querySelector(s), file = $('input'), title = $('h2'), more = make('div', { className: 'w-more' }), go = $('[data-wear]'), revert = $('[data-revert]');
+
+  title.after(more); // in the title's place, so that the page is as high with it as without
 
   /* ---------- the look ---------- */
   const wearing = () => { const { skin, scale } = store.get(); return { skin, scale }; };
@@ -127,6 +129,7 @@ export function createDress({ stage, tools, store, sfx, buzz, close, tryOn, wear
       more.replaceChildren(...(part === 'figure' ? [pill(S.importPack, () => file.click()), ...(p?.removable ? [pill(S.removePack(nameOf(p.name)), () => gone(p))] : [])] : []));
     }
     more.hidden = !more.children.length;
+    title.classList.toggle('unseen', !more.hidden);
   }
 
   function paint() {
@@ -141,7 +144,7 @@ export function createDress({ stage, tools, store, sfx, buzz, close, tryOn, wear
     if (ruler) read.textContent = it.items[it.at].label;
     paintMore();
     star.setAttribute('aria-pressed', String(starred)); star.setAttribute('aria-label', starred ? S.unsave(looks()[saved()].name) : S.save);
-    go.disabled = revert.disabled = !draft.dirty; go.textContent = draft.dirty ? S.wear : S.wearingIt;
+    go.disabled = revert.disabled = !draft.dirty; go.lastChild.textContent = draft.dirty ? S.wear : S.wearingIt; go.setAttribute('aria-label', go.textContent);
     undo.disabled = !draft.canUndo; redo.disabled = !draft.canRedo; random.disabled = !pack()?.axes.some((a) => a.options.length > 1);
   }
 

@@ -45,6 +45,7 @@ export function createStage({ el, layer, hitArea, theme, onEvent, onSound, onFra
     skinOn = skin;
     if (loading) { if (loading.figure === skin.figure) return; loading.stop.abort(); loading = null; }
     if (body?.pack === skin.figure) {
+      pack = packs.find((p) => p.id === skin.figure) ?? pack; // it may still name the one whose loading was just called off
       body.set({ skin });
       restyle(body, el); smooth(RESTYLE_MS);
       if (skin.figure !== 'coo') await body.setScheme(skin.scheme, { fade: .3 });

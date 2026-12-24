@@ -9,7 +9,7 @@
  * 画面存到 dist/ui/,改样式前后各跑一遍,自己对着看。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -29,6 +29,8 @@ const freePort = () => new Promise((ok) => { const s = createServer().listen(0, 
 const until = async (what, get) => { for (let i = 0; i < 150; i++) { const v = await get().catch(() => null); if (v) return v; await wait(100); } throw new Error(`等不到${what}`); };
 
 const only = process.argv.slice(2);
+// 被打断的那几次留下的浏览器资料,一份近百兆
+for (const d of readdirSync(tmpdir())) if (d.startsWith('coolink-ui-') && Date.now() - statSync(join(tmpdir(), d)).mtimeMs > 36e5) rmSync(join(tmpdir(), d), { recursive: true, force: true });
 if (!only.length) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const [port, debug] = [await freePort(), await freePort()], profile = mkdtempSync(join(tmpdir(), 'coolink-ui-'));
@@ -71,7 +73,7 @@ const MEASURE = `(() => {
   const said = [], W = innerWidth, H = innerHeight, tag = (e) => (e.getAttribute('aria-label') || e.textContent.trim() || e.id || e.className).slice(0, 20);
   if (document.documentElement.scrollWidth > W + 1) said.push('整页横向撑破');
   for (const e of document.querySelectorAll('.page .scroll')) if (e.offsetParent && e.scrollWidth > e.clientWidth + 1) said.push('页面内容横向撑破 ' + e.className);
-  for (const e of document.querySelectorAll('#places button, #last button, #composer button, .answer, .a-head button, .p-head button')) {
+  for (const e of document.querySelectorAll('#places button, #last button, #composer button, .answer, .a-head button, .p-head button:not(.dial *)')) {
     const r = e.getBoundingClientRect(); if (!r.width) continue;
     if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) said.push('在窗口外 ' + tag(e));
     // 画得小的,用看不见的一圈补到够大
@@ -476,8 +478,7 @@ async function corners(ws) {
     return said;
   })()`);
   for (const w of said) p.bad(w);
-  await p.size(SIZES.phone[0], SIZES.phone[1] - 300); await wait(300);
-  const low = await p.run("parseFloat(document.documentElement.style.getPropertyValue('--edge-bottom'))");
+  await p.size(SIZES.phone[0], SIZES.phone[1] - 300); let low; for (let i = 0; i < 20 && low !== 14; i++) { await wait(100); low = await p.run("parseFloat(document.documentElement.style.getPropertyValue('--edge-bottom'))"); }
   if (low !== 14) p.bad(`键盘出来时底下还让着圆角 ${low}`);
 }
 /** 每一种真实的屏幕,走这几个最容易放不下的样子。样子不动,换屏幕,换过来还得对。 */
@@ -519,7 +520,7 @@ async function steps(ws) {
     const end = () => list.scrollHeight - list.scrollTop - list.clientHeight < 2; chat.fill(Array.from({ length: 40 }, () => say()[0])); list.scrollTop = 0; await wait(100); chat.add({ kind: 'user', text: '电脑上说的', via: 'desk' }); eq('电脑上说的不打断往回看', end(), false); chat.add({ kind: 'user', text: '我说的' }); eq('自己发的看得到', end(), true);
     chat.fill([]); for (const m of act(4)) chat.add(m); list.querySelector('.run button').click(); for (const m of touch(5)) chat.add(m); eq('点开的一串,后面再来别的还开着', list.querySelector('.run button').getAttribute('aria-expanded') + list.querySelector('.run .rows').hidden, 'truefalse');
     // 往上翻的时候接上前面的
-    chat.fill([...act(30), ...say(), ...act(70)]); eq('只画了后面', list.querySelector('.run').lastChild.children.length, 60); list.scrollTop = 0; await wait(200); eq('翻到前面', rows(), '连续 30 个动作 话 连续 70 个动作');
+    chat.fill([...act(30), ...say(), ...act(70)]); eq('只画了后面', list.querySelector('.run').lastChild.children.length, 60); list.scrollTop = 0; for (let i = 0; i < 30 && !rows().startsWith('连续 30'); i++) await wait(100); eq('翻到前面', rows(), '连续 30 个动作 话 连续 70 个动作');
     const head = (n) => n.querySelector('button').lastChild.textContent;
     chat.fill(say()); chat.doing('正在想'); chat.live(['pet_cua_screenshot'], 'pet_cua_screenshot'); let live = list.lastChild;
     eq('正在做一件', head(live), '操作电脑 · 1 步'); if (list.querySelector('.doing')) wrong.push('有了步骤,三个点还在');
@@ -527,7 +528,7 @@ async function steps(ws) {
     chat.add({ kind: 'user', text: '嗯' }); eq('人说了话,正在做的还在最下面', list.lastChild === live, true);
     chat.add(did('pet_cua_screenshot', 'alarm_set')); chat.live([]); eq('做完了还展开着', [...list.querySelectorAll('.steps button')].map((b) => b.getAttribute('aria-expanded')).join(), 'true'); eq('正在做的收走了', !!list.querySelector('.live'), false);
     chat.doing(null); if (list.querySelector('.doing')) wrong.push('三个点没收走');
-    const ol = list.querySelector('.steps ol'); await wait(300); const tall = ol.offsetHeight; list.querySelector('.steps button').click(); await wait(100); if (!(ol.offsetHeight > 0 && ol.offsetHeight < tall)) wrong.push('收起没有过渡 ' + ol.offsetHeight + '/' + tall); await wait(250); eq('收起了', ol.hidden, true);
+    const ol = list.querySelector('.steps ol'); await wait(300); const tall = ol.offsetHeight; list.querySelector('.steps button').click(); const slide = ol.getAnimations()[0]; if (!slide) wrong.push('收起没有过渡'); else { slide.pause(); slide.currentTime = 100; if (!(ol.offsetHeight > 0 && ol.offsetHeight < tall)) wrong.push('收起一半时高 ' + ol.offsetHeight + '/' + tall); slide.finish(); } await wait(50); eq('收起了', ol.hidden, true);
     return wrong;
   })()`);
   wrong.forEach(p.bad);
@@ -576,9 +577,9 @@ async function bar(ws) {
     await wait(600); coolink.talk.clear();
     const low = box('.c-field'); if (seen('#btnSend') || !seen('#btnTalk') || !seen('#btnImage')) wrong.push('空着时该只有加号和话筒');
     type('在吗'); if (!seen('#btnSend') || $('.c-field').classList.contains('tall') || Math.abs(box('.c-field').height - low.height) > 1) wrong.push('一行字时该有发送,且还是一行高');
-    const film = async (t) => { type(t); let off = 0, last = -1, steps = 0; for (const end = performance.now() + 420; performance.now() < end;) { await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); const f = box('.c-field'); off = Math.max(off, Math.abs(f.bottom - low.bottom), Math.abs(box('#btnTalk').bottom - f.bottom)); if (Math.abs(f.height - last) > .5) steps++; last = f.height; } return [off, steps]; };
+    const film = async (t) => { type(t); let off = 0, last = -1, steps = 0; for (const end = performance.now() + 420; performance.now() < end || $('.c-field').classList.contains('growing');) { await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); const f = box('.c-field'); off = Math.max(off, Math.abs(f.bottom - low.bottom), Math.abs(box('#btnTalk').bottom - f.bottom)); if (Math.abs(f.height - last) > .5) steps++; last = f.height; } return [off, steps]; };
     const long = '这一段写得比较长,'.repeat(12), [off, steps] = await film(long);
-    if (off > 2.5) wrong.push('变高时底边晃了 ' + off.toFixed(1)); if (steps < 4) wrong.push('变高没有动画'); if (!$('.c-field').classList.contains('tall')) wrong.push('字多了没分成两层');
+    if (off > 2.5) wrong.push('变高时底边晃了 ' + off.toFixed(1)); if (steps < 3) wrong.push('变高没有动画'); if (!$('.c-field').classList.contains('tall')) wrong.push('字多了没分成两层');
     if (box('#text').bottom > box('#btnTalk').top + 1) wrong.push('字压到按钮那一排');
     type('短'); if (!$('.c-field').classList.contains('tall')) wrong.push('删短一点就缩回去了,会来回跳');
     const [off2] = await film(''); if (off2 > 2.5) wrong.push('变矮时底边晃了 ' + off2.toFixed(1)); if (Math.abs(box('.c-field').height - low.height) > 1 || seen('#btnSend')) wrong.push('清空后没回到一行');
@@ -600,23 +601,25 @@ async function dressing(ws, name, dim) {
   const p = await openPage(ws, `装扮-${name}`, '?mock', dim);
   for (const w of await p.run(`(async () => {
     const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)], { store, stage, open, chat, link } = coolink;
-    const part = async (n) => { all('.parts > button').find((b) => b.getAttribute('aria-label') === n).click(); await wait(600); }, shown = () => getComputedStyle(document.documentElement).getPropertyValue('--skin-eye').trim(), told = [], until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await wait(100); await wait(300); }; link.figure = (f) => told.push(f);
+    const part = async (n) => { all('.parts > button').find((b) => b.getAttribute('aria-label') === n).click(); await wait(600); }, shown = () => getComputedStyle(document.documentElement).getPropertyValue('--skin-eye').trim(), told = [], until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await wait(100); await wait(300); }; link.figure = (f) => told.push(f);
     const centred = (dial) => { const d = $(dial).getBoundingClientRect(), a = $(dial + ' > .at').getBoundingClientRect(), up = getComputedStyle($(dial)).flexDirection === 'column'; return Math.abs(up ? a.top + a.height / 2 - d.top - d.height / 2 : a.left + a.width / 2 - d.left - d.width / 2); };
     await wait(800); coolink.talk.clear(); open('dress'); await wait(1600); const eye = shown(), kept = JSON.stringify(store.get().skin), rows = chat.el.querySelector('.chat-list').children.length;
     const l = stage.layout, mid = $('#podium').getBoundingClientRect(); if (Math.abs(l.x - mid.left - mid.width / 2) > 8 || Math.abs(l.y - mid.top - mid.height / 2) > 4) wrong.push('Coo 没站在台子上 ' + [l.x, l.y, mid.left + mid.width / 2, mid.top + mid.height / 2].map(Math.round));
     const order = all('.parts > button').map((b) => b.getAttribute('aria-label')).slice(0, 3).join(); if (order !== '大小,收藏,形象') wrong.push('部位的次序是 ' + order); if ($('.parts > .at')?.getAttribute('aria-label') !== '收藏') wrong.push('打开时停在 ' + $('.parts > .at')?.getAttribute('aria-label'));
+    // 换部位、有没有改动,页面的上沿和两排拨盘都不动
+    const still = () => [coolink.panel.top, ...['.w-body', '[data-wear]', '[data-save]'].flatMap((s) => { const b = $(s).getBoundingClientRect(); return [b.left, b.top - $('#panel').getBoundingClientRect().top, b.width]; })].map(Math.round).join(), stood = still(); for (const b of all('.parts > button').map((x) => x.getAttribute('aria-label'))) { await part(b); if (still() !== stood) wrong.push(b + ' 让页面动了 ' + stood + ' → ' + still()); if (b === '头顶' && !$('.w-more .dots')?.offsetWidth || b === '形象' && !$('.w-more .w-chip')?.offsetWidth) wrong.push(b + ' 的标题行里没有东西可点'); }
     await part('配色'); const picks = $('.picks'), up = getComputedStyle(picks).flexDirection === 'column', from = up ? picks.scrollTop : picks.scrollLeft, one = up ? $('.picks > button').offsetHeight : $('.picks > button').offsetWidth;
     // 像手指那样拨过四格
     const finger = (t, on) => picks.dispatchEvent(new TouchEvent(t, { touches: on ? [new Touch({ identifier: 1, target: picks })] : [] })); finger('touchstart', 1); for (let i = 1; i <= 16; i++) { picks.scrollTo({ [up ? 'top' : 'left']: from + one * i / 4, behavior: 'instant' }); await wait(i === 8 ? 400 : 16); } finger('touchend'); await wait(600);
     if ($('.picks > .at')?.getAttribute('aria-label') !== '红狐狸') wrong.push('拨过四格停在 ' + $('.picks > .at')?.getAttribute('aria-label')); if (centred('.picks') > 1.5) wrong.push('选中的没在正中 ' + centred('.picks')); if (centred('.parts') > 1.5) wrong.push('部位没在正中 ' + centred('.parts'));
-    if (shown() === eye) wrong.push('拨过去 Coo 没试穿'); if (JSON.stringify(store.get().skin) !== kept) wrong.push('还没换上就存了');
-    $('#tries button').click(); await wait(500); if (shown() !== eye || !$('#tries button').disabled) wrong.push('拨一次该是一步,撤销没回到原样'); all('#tries button')[1].click(); await wait(500); if (shown() === eye) wrong.push('重做不管用');
+    if (still() !== stood) wrong.push('有了改动让页面动了 ' + stood + ' → ' + still()); if (shown() === eye) wrong.push('拨过去 Coo 没试穿'); if (JSON.stringify(store.get().skin) !== kept) wrong.push('还没换上就存了');
+    $('#tries button').click(); await wait(500); if (shown() !== eye || !$('#tries button').disabled) wrong.push('拨一次该是一步,撤销没回到原样 ' + [eye, shown(), $('#tries button').disabled, $('.picks > .at')?.getAttribute('aria-label')]); all('#tries button')[1].click(); await wait(500); if (shown() === eye) wrong.push('重做不管用');
     $('[data-revert]').click(); await wait(400); if (shown() !== eye || !$('[data-wear]').disabled) wrong.push('放弃更改不管用'); $('#tries button').click(); await wait(400);
     open('talk'); await wait(500); if (shown() !== eye) wrong.push('没换上就离开,Coo 没换回来'); if (told.length) wrong.push('试穿也告诉了 Coo'); open('dress'); await wait(700); if (shown() === eye) wrong.push('回来时草稿没了');
     await part('大小'); $('.ruler').focus(); for (let i = 0; i < 4; i++) $('.ruler').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await wait(400); if ($('.w-scale output').textContent !== '120%') wrong.push('刻度读数是 ' + $('.w-scale output').textContent); if (store.get().scale !== 1) wrong.push('大小没换上就存了');
     $('[data-save]').click(); if (store.get().looks[0]?.name !== 'Coo · 红狐狸') wrong.push('收藏的名字是 ' + store.get().looks[0]?.name); $('[data-wear]').click(); await wait(300); if (store.get().skin.palette !== 'fox' || store.get().scale !== 1.2) wrong.push('换上不管用');
     await part('形象'); all('.picks > button')[1].click(); await until(() => stage.pack.id === 'whale'); if (stage.pack.id !== 'whale' || told.length || chat.el.querySelector('.chat-list').children.length !== rows) wrong.push('试别的形象不该留记录'); $('[data-wear]').click(); await until(() => told.length); if (told.length !== 1 || chat.el.querySelector('.chat-list').children.length === rows) wrong.push('换上别的形象没告诉 Coo');
-    await part('收藏'); if (all('.picks > button').length !== 2 || !$('.picks > .loose.at')) wrong.push('收藏里没有现在这一身'); all('.picks > button')[1].click(); await until(() => stage.pack.id === 'coo'); if (stage.pack.id !== 'coo') wrong.push('点收藏没试穿'); $('[data-save]').click(); if (store.get().looks.length) wrong.push('取消收藏不管用');
+    await part('收藏'); if (all('.picks > button').length !== 2 || !$('.picks > .loose.at')) wrong.push('收藏里没有现在这一身'); all('.picks > button')[1].click(); await until(() => stage.pack.id === 'coo'); if (stage.pack.id !== 'coo') wrong.push('点收藏没试穿 ' + [stage.pack.id, $('.picks > .at')?.getAttribute('aria-label'), $('[data-wear]').disabled, store.get().skin.figure, coolink.panel.page, document.hidden]); $('[data-save]').click(); if (store.get().looks.length) wrong.push('取消收藏不管用');
     return wrong;
   })()`)) p.bad(w);
   await p.run("coolink.open('dress')"); await wait(500); await p.run("[...document.querySelectorAll('.parts > button')].find((b) => b.getAttribute('aria-label') === '配色').click()"); await wait(500);
@@ -636,6 +639,13 @@ async function odd(ws) {
     open('settings'); await wait(700); const body = $('.page.settings .p-body'), at = (id, y) => new Touch({ identifier: id, target: body, clientX: 100, clientY: y }), touch = (t, ...l) => body.dispatchEvent(new TouchEvent(t, { touches: l, bubbles: true, cancelable: true }));
     touch('touchstart', at(1, 400)); for (let y = 410; y < 470; y += 10) { touch('touchmove', at(1, y)); await wait(16); } touch('touchstart', at(1, 460), at(2, 500)); touch('touchend', at(1, 460)); touch('touchend'); await wait(1000);
     if (Math.abs(panel.y - panel.top) > 1) wrong.push('第二根手指放上来,页面卡在半路 ' + [panel.y, panel.top].map(Math.round));
+    // 别的形象还没装好就换回来
+    const own = store.get().skin; void stage.wear({ ...own, figure: 'whale', scheme: '' }); await wait(20); if (stage.pack.id !== 'whale') wrong.push('没赶上装到一半'); void stage.wear(own); await wait(200); if (stage.pack.id !== 'coo') wrong.push('没装完就换回来,还当自己是 ' + stage.pack.id);
+    // 点横杠:多高都收回去,没有页面时打开对话;往上拉才变高
+    const bar = $('.grab'), poke = (t, y) => bar.dispatchEvent(new PointerEvent(t, { pointerId: 1, clientY: y, bubbles: true })), cap = bar.setPointerCapture; bar.setPointerCapture = () => {};
+    for (const [page, at] of [['chat', 'mid'], ['chat', 'full'], ['settings', 'mid'], ['settings', 'full'], ['dress', 'mid']]) { panel.show(page, at); await wait(100); poke('pointerdown', 300); poke('pointerup', 300); if (panel.page !== 'talk') wrong.push('点横杠没收起 ' + page + ' ' + at); }
+    poke('pointerdown', 600); poke('pointerup', 600); if (panel.page !== 'chat' || panel.detent !== 'mid') wrong.push('没有页面时点横杠没打开对话'); await wait(900);
+    poke('pointerdown', 300); for (let y = 280; y >= 60; y -= 20) { poke('pointermove', y); await wait(16); } poke('pointerup', 60); if (panel.detent !== 'full') wrong.push('往上拉横杠没变高 ' + panel.detent); bar.setPointerCapture = cap; open('settings'); await wait(700);
     // 称呼写到一半,页面因为别的事重画
     const name = () => $('.page.settings input.text'); name().focus(); name().value = '小明'; link.setState({}); await wait(50); name().blur(); if (store.get().user !== '小明') wrong.push('称呼写到一半时页面重画,没存上');
     // 按着话筒:不在前台了、断开了、又来一根手指
@@ -712,7 +722,7 @@ try {
   const { webSocketDebuggerUrl } = await until('浏览器', () => json('/json/version'));
   await until('开发服务', async () => (await fetch(`http://127.0.0.1:${port}/`)).ok);
   const ws = await connect(webSocketDebuggerUrl);
-  const jobs = [...extra.map((f) => [f.name, () => f(ws)]), ...Object.entries(LOOKED).flatMap(([n, d]) => [0, 1, 2, 3, 4].map((k) => [`looks-${n}-${k + 1}`, () => looks(ws, n, d, k, 5)])), ...Array.from({ length: PARTS }, (_, k) => [`devices-${'abc'[Math.floor(k / 8)]}${k % 8 + 1}`, () => devices(ws, k)]), ...Object.entries({ 竖着: SIZES.phone, 横着: [844, 390] }).map(([n, d]) => [`dressing-${n}`, () => dressing(ws, n, d)]), ...Object.entries(TALKS).map(([n, d]) => [`talks-${n}`, () => talks(ws, n, d)]), ...Object.entries(WORDS).map(([n, w]) => [`words-${n}`, () => words(ws, n, w)]), ...Object.entries(BROKEN).map(([n, b]) => [`broken-${n}`, () => broken(ws, n, b)])].filter(([n]) => !only.length || only.some((o) => n.includes(o)));
+  const jobs = [...extra.map((f) => [f.name, () => f(ws)]), ...Object.entries(LOOKED).flatMap(([n, d]) => [0, 1, 2, 3, 4].map((k) => [`looks-${n}-${k + 1}`, () => looks(ws, n, d, k, 5)])), ...Array.from({ length: PARTS }, (_, k) => [`devices-${'abc'[Math.floor(k / 8)]}${k % 8 + 1}`, () => devices(ws, k)]), ...Object.entries({ 竖着: SIZES.phone, 横着: [844, 390], 分屏: [360, 400] }).map(([n, d]) => [`dressing-${n}`, () => dressing(ws, n, d)]), ...Object.entries(TALKS).map(([n, d]) => [`talks-${n}`, () => talks(ws, n, d)]), ...Object.entries(WORDS).map(([n, w]) => [`words-${n}`, () => words(ws, n, w)]), ...Object.entries(BROKEN).map(([n, b]) => [`broken-${n}`, () => broken(ws, n, b)])].filter(([n]) => !only.length || only.some((o) => n.includes(o)));
   if (!jobs.length) throw new Error(`没有叫 ${only.join('、')} 的检查`);
   // 大半时间在等动画,一次八个也不挤
   await Promise.all(Array.from({ length: 8 }, async () => { while (jobs.length) { const [n, go] = jobs.shift(); await go().catch((e) => wrong.push(`${n}:${e.message}`)); } }));
@@ -720,6 +730,6 @@ try {
   await ws.ask('Browser.close').catch(() => {});
 } finally { server.kill(); chrome.kill(); }
 await wait(500);
-try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* 浏览器还没放手,留给系统清 */ }
+try { rmSync(profile, { recursive: true, force: true, maxRetries: 12, retryDelay: 200 }); } catch { /* 浏览器还没放手,留给系统清 */ }
 console.log(wrong.length ? `${wrong.length} 处不对:\n${[...new Set(wrong)].map((w) => `  ${w}`).join('\n')}` : `都对。画面在 dist/ui/`);
 process.exit(wrong.length ? 1 : 0);

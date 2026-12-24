@@ -85,7 +85,7 @@ export function createComposer({ link, panel, stage, talk, chat, sfx, store, los
     if (anew || !was || !high || was === high) return;
     const ms = cssMs(document.documentElement, '--motion-slow', 280);
     const mine = growing = growFrom(field, { h: was }, { duration: ms, easing: 'cubic-bezier(.2,.7,.3,1)' }) ?? null;
-    panel.follow(ms + 80); stage.smooth(ms + 80);
+    panel.follow(mine); stage.smooth(ms + 80);
     if (!mine) return;
     field.classList.add('growing');
     const over = () => { if (growing === mine) { growing = null; field.classList.remove('growing'); } };

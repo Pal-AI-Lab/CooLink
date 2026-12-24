@@ -8,6 +8,7 @@
  *
  * A page is dragged by its handle or by itself, as sheets are on a phone: pulled down from its top it goes down, pushed up
  * from the middle height it grows before it scrolls.
+ * A tap on the handle puts the page away; only pulling makes it taller.
  */
 import { edges, tier } from './edges.js';
 
@@ -18,7 +19,7 @@ const MID = { chat: .64, settings: .7, connect: .64 };
 const LOW = 560;
 
 export function createPanel({ el, grab, pages, foot, own, onChange }) {
-  let page = 'talk', detent = 'base', y = innerHeight, v = 0, drag = null, height = innerHeight, aimed = 0, glued = 0;
+  let page = 'talk', detent = 'base', y = innerHeight, v = 0, drag = null, height = innerHeight, aimed = 0, glued = null;
   const baseH = () => grab.offsetHeight + foot.reduce((n, x) => n + x.offsetHeight, 0);
   /** The height a page has by itself, or 0. */
   const fixed = () => own(page);
@@ -54,7 +55,7 @@ export function createPanel({ el, grab, pages, foot, own, onChange }) {
   }
   grab.addEventListener('pointerdown', (e) => { grab.setPointerCapture(e.pointerId); begin(e.clientY, e.timeStamp); });
   grab.addEventListener('pointermove', (e) => move(e.clientY, e.timeStamp));
-  grab.addEventListener('pointerup', () => { if (drag && !drag.moved) { drag = null; if (page === 'talk') show('chat'); else if (fixed()) show('talk'); else show(page, detent === 'full' ? 'mid' : 'full'); } else drop(); });
+  grab.addEventListener('pointerup', () => { if (drag && !drag.moved) { drag = null; show(page === 'talk' ? 'chat' : 'talk'); } else drop(); });
   grab.addEventListener('pointercancel', drop);
 
   let touch = null;
@@ -78,9 +79,9 @@ export function createPanel({ el, grab, pages, foot, own, onChange }) {
   pages.addEventListener('touchend', lift); pages.addEventListener('touchcancel', lift);
 
   /** While the input bar grows by itself, the edge stays on it instead of coming after. */
-  function stick() {
+  function stick(on = !!glued) {
     const to = target();
-    if (performance.now() < glued && !drag && Math.abs(y - aimed) < 1) { y = to; v = 0; }
+    if (on && !drag && Math.abs(y - aimed) < 1) { y = to; v = 0; }
     aimed = to;
   }
   function lay() {
@@ -108,12 +109,15 @@ export function createPanel({ el, grab, pages, foot, own, onChange }) {
       lay();
     },
     jump() { y = target(); v = 0; },
-    /** The input bar changes its height over the next `ms`. */
-    follow(ms) {
-      const on = performance.now() < glued;
-      glued = performance.now() + ms;
+    /** The input bar changes its height, for as long as `growing`, an animation, runs; without one it has at once. */
+    follow(growing) {
+      const on = !!glued;
+      glued = growing;
+      if (!growing) { stick(true); lay(); return; }
+      const end = () => { if (glued === growing) { stick(); lay(); glued = null; } };
+      growing.finished.then(end, end);
       // on every frame of its own: at rest Coo's come more slowly (stage.js)
-      const go = () => { stick(); lay(); if (performance.now() < glued) requestAnimationFrame(go); };
+      const go = () => { stick(); lay(); if (glued) requestAnimationFrame(go); };
       if (!on) go();
     },
   };

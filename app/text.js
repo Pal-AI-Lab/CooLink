@@ -50,7 +50,7 @@ export const T = {
   // pictures to send
   picture: '图片', pictureFailed: '图片读不出来', pictureFailedText: (n) => `${n > 1 ? `有 ${n} 张` : '这张'}的格式这部手机打不开。先在相册里另存为 JPEG，或者截一张图再发。`,
   // for who has the screen read aloud
-  handle: '调整高度', pokeCoo: '戳一下 Coo', petCoo: '摸摸 Coo', cooButtons: 'Coo 旁边的按钮', connectTo: (name) => `连接「${name}」`,
+  handle: '展开或收起', pokeCoo: '戳一下 Coo', petCoo: '摸摸 Coo', cooButtons: 'Coo 旁边的按钮', connectTo: (name) => `连接「${name}」`,
   // dressing
   figure: '形象', size: '大小', palette: '配色', head: '头顶', side: '配件', glasses: '眼镜', neck: '颈饰', saved: '收藏', save: '收藏这一身', unsave: (n) => `取消收藏「${n}」`, unsaved: '未收藏', version: '版本',
   parts: '部位', undo: '撤销', redo: '重做', random: '随机搭配', revert: '放弃更改', wear: '换上装扮', wearingIt: '正穿着这一身', importPack: '导入形象包',
