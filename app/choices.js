@@ -14,6 +14,8 @@ export function createChoices({ store, stage, talk, sfx, link, platform, buzz, r
   const saved = store.get(), root = document.documentElement;
   const styles = ['skin', 'accent', 'bubble'].map(() => document.head.appendChild(document.createElement('style')));
   let dressTimer = 0, textScale = 1;
+  /** What Coo shows on the dressing page without wearing it, or null. */
+  let trying = null;
 
   /** How large the phone writes. The app's own size is for what Coo says, and comes on top. */
   function sizeText(scale = textScale) {
@@ -25,18 +27,20 @@ export function createChoices({ store, stage, talk, sfx, link, platform, buzz, r
   platform.on('textScale', sizeText);
 
   function paintLook() {
-    const s = saved.skin, pack = stage.pack, a = accentColors(pack, s);
+    const s = trying ?? saved.skin, pack = stage.pack, a = accentColors(pack, s);
     styles[0].textContent = skinCss(normalizeSkin(s));
     styles[1].textContent = a ? `html:root{--skin-eye:${a.light}}html:root[data-theme="dark"]{--skin-eye:${a.dark}}` : '';
     styles[2].textContent = bubbleCss(pack, s);
   }
   function wearSkin(s) {
     const dressed = s.figure === saved.skin.figure;
+    trying = null;
     store.set({ skin: s, schemes: { ...saved.schemes, [s.figure]: s.scheme } });
     paintLook();
     void stage.wear(s).then(paintLook);
     if (dressed) { clearTimeout(dressTimer); dressTimer = setTimeout(() => link.figure(false), DRESSED_MS); }
   }
+  function tryOn(s) { trying = s; paintLook(); void stage.wear(s ?? saved.skin).then(paintLook); }
   function apply(p) {
     store.set(p);
     if (p.theme) { platform.bars(p.theme === 'dark'); root.dataset.theme = p.theme; stage.set({ theme: p.theme }); }
@@ -70,5 +74,5 @@ export function createChoices({ store, stage, talk, sfx, link, platform, buzz, r
     if (p.sound || p.vibrate) stage.do('happy');
     if (p.vibrate) buzz(20);
   }
-  return { apply, change, stay, wearSkin, paintLook, sizeText };
+  return { apply, change, stay, wearSkin, tryOn, paintLook, sizeText };
 }

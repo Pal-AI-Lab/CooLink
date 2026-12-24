@@ -41,13 +41,14 @@ export function createLink({ phone, keep, platform }) {
     ask: (q) => emit('ask', q),
     act: (actions) => emit('act', actions),
     status: (s) => emit('status', s && { kind: s.kind, text: s.kind === 'think' ? '' : [s.text, s.detail, s.count > 1 ? `×${s.count}` : ''].filter(Boolean).join(' ') }),
-    activity: (steps, ms) => { const named = named_(steps); if (named.length) emit('activity', { steps: named, ms }); },
+    doing: (steps, now) => emit('doing', { steps: told(steps), now: told([now])[0] ?? null }),
+    activity: (steps, ms) => { const mine = told(steps); if (mine.length) emit('activity', { steps: mine, ms }); emit('doing', { steps: [], now: null }); },
     started: (h) => { host = h; up(); void shared(); },
     stopped() { host = null; if (online && body) { setState({ phase: 'connecting' }); clearTimeout(graceTimer); graceTimer = setTimeout(lost, GRACE_MS); } },
   };
   const definition = coolinkDefinition(lent, (w) => { world = w; });
   /** Steps the conversation has a name for; the rest are not told. */
-  const named_ = (steps) => steps.map((s) => S.step[s]).filter(Boolean);
+  const told = (steps) => steps.filter((s) => S.step[s]);
 
   function start() {
     if (!paired || body) return;
@@ -138,14 +139,13 @@ export function createLink({ phone, keep, platform }) {
     for (const { ts, from, item } of lines) {
       const at = { ts, from };
       if (item.kind === 'user') out.push({ ...at, kind: 'user', text: item.text, via: item.via === 'voice' ? 'voice' : from === 'desk' ? 'desk' : 'chat', images: await picturesOf(item.images) });
-      else if (item.kind === 'say') out.push({ ...at, kind: 'say', beats: item.beats.map((b) => ({ text: b.text, mood: S.of(b.mood) })), images: await picturesOf(item.images) });
-      else if (item.kind === 'ask') { const m = { ...at, kind: 'ask', askId: item.askId, question: item.question, options: item.options, over: true }; asked.set(item.askId, m); out.push(m); } else if (item.kind === 'answer') {
-        const q = asked.get(item.askId), text = item.index === undefined ? item.text : q?.options[item.index];
-        if (q) q.chosen = item.index;
+      else if (item.kind === 'say') out.push({ ...at, kind: 'say', beats: item.beats.map((b) => ({ text: b.text })), images: await picturesOf(item.images) });
+      else if (item.kind === 'ask') { asked.set(item.askId, item.options); out.push({ ...at, kind: 'ask', question: item.question }); } else if (item.kind === 'answer') {
+        const text = item.index === undefined ? item.text : asked.get(item.askId)?.[item.index];
         if (text) out.push({ ...at, kind: 'user', text, via: from === 'desk' ? 'desk' : 'chat', images: [] });
       } else if (item.kind === 'touch' && item.touch) out.push({ ...at, kind: 'touch', touch: item.touch.kind });
       else if (item.kind === 'figure' && item.figure.kind !== 'failed') out.push({ ...at, kind: 'touch', text: item.figure.kind === 'dress' ? S.dressed : S.worn(S.of(item.figure.name) ?? '') });
-      else if (item.kind === 'activity') { const steps = named_(item.steps); if (steps.length) out.push({ ...at, kind: 'activity', steps, ms: item.ms }); }
+      else if (item.kind === 'activity') { const steps = told(item.steps); if (steps.length) out.push({ ...at, kind: 'activity', steps, ms: item.ms }); }
     }
     return out;
   }
@@ -189,7 +189,6 @@ export function createLink({ phone, keep, platform }) {
     touch: (d) => world?.touch(d.kind),
     figure: (another) => { if (state.phase === 'connected') world?.figureChanged(another); },
     presence(front) { world?.presence(); if (front) body?.retry(); },
-    get paused() { return paused; },
     pause: async (on) => { await api(`/api/run/${on ? 'pause' : 'resume'}`, {}); },
     /** `user`, `wake`, `cua`: on the desktop pet's settings when Core has it, else this World's own. */
     async change(p) {

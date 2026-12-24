@@ -9,7 +9,7 @@ export const LOOKS = `(() => {
   const name = (e) => { const n = e.closest('[id]'), own = e.id ? '#' + e.id : (e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\\s+/).join('.') : '')); return (n && n !== e ? '#' + n.id + ' ' : '') + own; };
   const q = (t) => '「' + t.trim().replace(/\\s+/g, ' ').slice(0, 14) + '」';
   const shown = (e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.unseen, .leaving, iframe');
-  const dialog = document.querySelector('.ask-sheet, .camera'), under = (e) => dialog && !dialog.contains(e);
+  const dialog = document.querySelector('.ask-sheet, .camera, .adds-back:not([hidden]) .adds'), under = (e) => dialog && !dialog.contains(e);
   // 颜色:一层层叠起来的底
   const cv = window.__cv ??= new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true });
   const rgba = (c) => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = c; cv.fillRect(0, 0, 1, 1); const d = cv.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
@@ -38,13 +38,14 @@ export const LOOKS = `(() => {
         if (s.webkitLineClamp !== 'none') { scrolls = true; break; } // 几行以后用省略号
         const cutY = s.overflowY !== 'visible', cutX = s.overflowX !== 'visible' && !dots;
         const rolls = /auto|scroll/.test(s.overflowY) && a.scrollHeight > a.clientHeight + 1 || /auto|scroll/.test(s.overflowX) && a.scrollWidth > a.clientWidth + 1;
-        if (rolls) { if (!a.matches('.tabs') && /^(auto|scroll)$/.test(s.overflowY) && a.scrollWidth > a.clientWidth + 1) said.push('横向撑破 ' + name(a)); scrolls = true; break; }
+        if (rolls) { if ( /^(auto|scroll)$/.test(s.overflowY) && a.scrollWidth > a.clientWidth + 1) said.push('横向撑破 ' + name(a)); scrolls = true; break; }
         const drawn = cutX || cutY || parseFloat(s.borderTopWidth) > 0 || rgba(s.backgroundColor)[3] > .02;
         if (drawn && ((box.top < b.top - .6 || box.bottom > b.bottom + .6) || (!dots && (box.left < b.left - .6 || box.right > b.right + .6)))) { said.push((cutX || cutY ? '字被切 ' : '字出框 ') + q(n.data) + ' ' + name(a)); out = true; }
         if (dots) break;
         if (s.position === 'fixed') break;
       }
-      if (!out && !scrolls && (box.left < -.6 || box.right > W + .6 || box.top < -.6 || box.bottom > H + .6)) { if (![...document.querySelectorAll('.l-text')].includes(e)) { said.push('字在窗口外 ' + q(n.data) + ' ' + name(e)); out = true; } }
+      if (e.matches('.dial .at > *') && e.scrollWidth > e.clientWidth + 1) said.push('选中的名字没写全 ' + q(n.data));
+      if (!out && !scrolls && !e.closest('.dial') && (box.left < -.6 || box.right > W + .6 || box.top < -.6 || box.bottom > H + .6)) { if (![...document.querySelectorAll('.l-text')].includes(e)) { said.push('字在窗口外 ' + q(n.data) + ' ' + name(e)); out = true; } }
       if (out) break;
     }
     if (e.closest(':disabled, .dim, .to-left-off')) continue;
@@ -80,7 +81,7 @@ export const LOOKS = `(() => {
     const x = (r.left + r.right) / 2, y = (r.top + r.bottom) / 2;
     if (x > clip.left && x < clip.right && y > clip.top && y < clip.bottom) {
       const hit = document.elementFromPoint(x, y);
-      if (hit && !b.contains(hit) && !hit.contains(b)) said.push('被盖住 ' + (b.getAttribute('aria-label') || b.textContent.trim().slice(0, 12)) + ',上面是 ' + name(hit));
+      if (hit && !b.contains(hit) && !hit.contains(b) && !(hit.matches('.to-bottom') && b.closest('.chat-list'))) said.push('被盖住 ' + (b.getAttribute('aria-label') || b.textContent.trim().slice(0, 12)) + ',上面是 ' + name(hit));
     }
     const icon = b.children.length === 1 && b.firstElementChild.tagName === 'svg' && !b.textContent.trim() && b.firstElementChild.getBoundingClientRect();
     if (icon && (Math.abs((icon.left + icon.right) / 2 - x) > 1 || Math.abs((icon.top + icon.bottom) / 2 - y) > 1)) said.push('图标不在正中 ' + name(b));
@@ -100,6 +101,35 @@ export const LOOKS = `(() => {
   if (!coolink.talk.open || coolink.talk.open.built) for (const b of document.querySelectorAll('#bubble, #said')) if (shown(b) && b.getBoundingClientRect().height && !b.textContent.trim() && !b.querySelector('svg, i, img')) said.push('空的气泡');
   // 五、整个的盒子不出窗口
   for (const b of document.querySelectorAll('#bubble, #said, .b-close, .ask-sheet > div, .banner.on, .tools .tool, .to-bottom')) { if (!shown(b)) continue; const r = b.getBoundingClientRect(); if (r.width && (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1)) said.push('出了窗口 ' + name(b) + ' ' + [r.left, r.top, r.right, r.bottom].map(Math.round)); }
+  // 六、按下时的底色、边框、外圈都算上,互相不压、不贴。样式里写着 :active 的都当成正按着来量
+  const pressed = window.__pressed ??= [...document.styleSheets].flatMap((x) => [...x.cssRules]).filter((r) => r.selectorText?.includes(':active') && (r.style.backgroundColor || r.style.background)).flatMap((r) => r.selectorText.split(',').filter((x) => x.includes(':active')).map((x) => x.replaceAll(':active', '')));
+  const layer = (e) => { for (let a = e; a; a = a.parentElement) if (cs(a).position === 'fixed') return a; return document.body; };
+  const box = (e) => {
+    const r = e.getBoundingClientRect(), s = cs(e), held = pressed.some((x) => e.matches(x)), line = parseFloat(s.borderTopWidth) > 0 && rgba(s.borderTopColor)[3] > .02, bg = rgba(s.backgroundColor)[3] > .02;
+    if (!held && !line && !bg || !r.width || !r.height) return null;
+    const out = Math.max(0, ...[...s.boxShadow.matchAll(/0px 0px 0px (\\d+)px/g)].map((m) => +m[1])), inner = !line && s.backgroundClip === 'padding-box';
+    const i = (k) => (inner ? parseFloat(s['border' + k + 'Width']) : 0) - out;
+    return { e, held, left: r.left + i('Left'), right: r.right - i('Right'), top: r.top + i('Top'), bottom: r.bottom - i('Bottom') };
+  };
+  // 滚动区里露出来的那一截
+  const cut = (b, e) => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) if (cs(a).overflowY !== 'visible' || cs(a).overflowX !== 'visible') { const c = a.getBoundingClientRect(); b.left = Math.max(b.left, c.left); b.right = Math.min(b.right, c.right); b.top = Math.max(b.top, c.top); b.bottom = Math.min(b.bottom, c.bottom); } return b.right > b.left && b.bottom > b.top && b.top < H && b.bottom > 0 ? b : null; };
+  const boxes = [...document.querySelectorAll('button, button *, textarea, input, .c-field, .c-thumbs *, .p-bar, .seg, #podium, .bubble')].filter((e) => shown(e) && !under(e) && !e.closest('.camera, .unseen, .grab, #forCoo')).map(box).filter((b) => b && cut(b, b.e));
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j]; if (a.e.contains(b.e) || b.e.contains(a.e)) continue;
+    const la = layer(a.e), lb = layer(b.e), both = (e) => e.closest('button, .bubble, #podium');
+    if (la !== lb && !(both(a.e) && both(b.e))) continue;
+    if (a.e.closest('.c-thumbs') && b.e.closest('.c-thumbs') && a.e.closest('.c-thumbs > span') === b.e.closest('.c-thumbs > span')) continue; // 叉就在自己那张图的角上
+    if (a.e.matches('.to-bottom') || b.e.matches('.to-bottom')) continue; // 浮在翻着的对话上面
+    if ([a, b].some((x) => x.e.closest('.tools')) && [a, b].some((x) => x.e.id === 'podium')) continue; // Coo 身边的按钮跟着 Coo,Coo 就站在台子上
+    const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+    if (w > .6 && h > .6) said.push('压着 ' + name(a.e) + ' 和 ' + name(b.e) + ' ' + w.toFixed(0) + '×' + h.toFixed(0));
+    // 一排里挨着的(设置的行、同一组的格)本来就连着;别的至少隔开 2
+    else if ((a.held || b.held) && a.e.parentElement !== b.e.parentElement && w > -1.9 && h > -1.9) said.push('贴着 ' + name(a.e) + ' 和 ' + name(b.e));
+  }
+  for (const [n, e] of seen) {
+    range.selectNodeContents(n); const r = range.getBoundingClientRect(), mid = cut({ left: r.left + 1, right: r.right - 1, top: r.top + 3, bottom: r.bottom - 3 }, e); if (!mid) continue;
+    for (const b of boxes) { if (!b.held || b.e.contains(e) || layer(b.e) !== layer(e) || b.e.matches('.to-bottom')) continue; if (Math.min(b.right, mid.right) > Math.max(b.left, mid.left) && Math.min(b.bottom, mid.bottom) > Math.max(b.top, mid.top)) said.push('按下的底色压着字 ' + name(b.e) + ' ' + q(n.data)); }
+  }
   return [...new Set(said)];
 })()`;
 
@@ -107,18 +137,18 @@ export const LOOKS = `(() => {
 export const RESET = `(async () => {
   const c = coolink, { HISTORY } = await (window.__mock ??= import('/app/mock.js')), $ = (s) => document.querySelector(s);
   if (document.body.classList.contains('floating')) c.setFloating(false);
-  c.voice.listen(false); $('#btnMain').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
+  c.voice.listen(false); $('#btnTalk').dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1 }));
   for (let i = 0; i < 5 && document.querySelector('.ask-sheet, .camera'); i++) c.back();
   window.__busy?.(); window.__busy = null;
   c.link.canScan = true; if (window.__scan) c.link.scan = window.__scan; window.__scan = c.link.scan;
   if (c.store.get().paused) c.apply({ paused: false });
   c.link.setState({ phase: 'connected', computer: c.link.computers[0] }); c.link.emit('status', null);
-  c.buttons.close(); c.talk.clear(); document.activeElement?.blur?.();
+  document.querySelector('.adds-back:not([hidden])')?.click(); c.buttons.close(); c.talk.clear(); document.activeElement?.blur?.();
   for (let b; (b = $('#thumbs button'));) b.click();
   $('#text').value = ''; $('#text').dispatchEvent(new Event('input'));
   if (c.store.get().skin.figure !== 'coo') c.wearSkin({ ...c.store.get().skin, figure: 'coo' });
-  c.store.set({ looks: [], user: '' }); $('.banner')?.classList.remove('on');
-  c.chat.fill(HISTORY.map((m) => ({ ...m }))); c.open('talk'); $('#said').hidden = true;
+  c.store.set({ looks: [], user: '' }); if (c.panel.page === 'dress') document.querySelector('[data-revert]').click(); $('.banner')?.classList.remove('on');
+  c.chat.live([]); c.chat.doing(null); c.chat.fill(HISTORY.map((m) => ({ ...m }))); c.open('talk'); $('#said').hidden = true;
 })()`;
 
 const long = '周会资料我看完了，分三块说。第一块是上周的数据：新增比前一周多两成，主要来自周三那篇文章。第二块是还没定的事，有三件：发布时间、谁来写说明、要不要先给老用户试。第三块是下周的安排，最要紧的是周二前把说明写完，别的都要等它。';
@@ -131,7 +161,8 @@ const pictures = (n) => `(async () => { const c = document.createElement('canvas
 const gif = "'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2280%22 height=%2260%22><rect width=%2280%22 height=%2260%22 fill=%22%237ab%22/></svg>'";
 const chat = (...go) => `coolink.open('chat'); ${go.join('; ')}`;
 const scroll = (page, to) => `setTimeout(() => { const n = document.querySelector('.page[data-page=${page}] .scroll'); n.scrollTop = ${to}; }, 500)`;
-const press = "(() => { const b = document.getElementById('btnMain'); b.setPointerCapture = () => {}; b.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientY: 600, bubbles: true })); })()";
+const press = "(() => { const b = document.getElementById('btnTalk'); b.setPointerCapture = () => {}; b.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, clientY: 600, bubbles: true })); })()";
+const turn = (dial, i) => `[...document.querySelectorAll('${dial} > *')].at(${i}).click()`;
 const pill = (t) => `[...document.querySelectorAll('#bubble button, .ask-sheet button')].find((b) => b.textContent.includes('${t}'))?.click()`;
 
 /** 名字、怎么走到、等多久再看(毫秒)。 */
@@ -155,18 +186,26 @@ export const SCENES = [
   // 写和说
   ['type-one', type('晚上七点要出门')],
   ['type-many', type(long + long)],
+  ['type-two', type('晚上七点要出门，记得提醒我带上钥匙和伞，还有那本书')],
+  ['type-shorter', type(long + long) + '; ' + type('改短了')],
+  ['add', "document.getElementById('btnImage').click()"],
+  ['add-typed', type(long) + "; document.getElementById('btnImage').click()"],
   ['type-photo', pictures(1), 900],
   ['type-photos', pictures(4) + '; ' + type('这几张你看看'), 1500],
+  ['type-listen', type('写到一半') + '; coolink.voice.listen(true)', 1700],
+  ['type-hold', type('写到一半') + '; ' + press, 1500],
   ['listen', 'coolink.voice.listen(true)', 1700],
   ['listen-waits', 'coolink.voice.listen(true)', 5200],
   ['hold', press, 1500],
-  ['hold-off', press + "; setTimeout(() => document.getElementById('btnMain').dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 400 })), 900)", 1500],
+  ['hold-off', press + "; setTimeout(() => document.getElementById('btnTalk').dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientY: 400 })), 900)", 1500],
   // 提问
   ['ask', ask(['好，设上', '改成六点半', '不用了']), 2600],
   ['ask-long', ask(picks), 2600],
   ['ask-only', ask(['好', '不好'], ', own: false'), 2600],
   ['ask-one', ask(['知道了']), 2600],
   ['ask-chosen', ask(picks) + "; setTimeout(() => [...document.querySelectorAll('.answer')].forEach((b, i) => b.classList.add(i ? 'dim' : 'chosen')), 2600)", 2900],
+  ['ask-dress', "coolink.open('dress'); " + ask(picks), 2600],
+  ['ask-settings', "coolink.open('settings'); " + ask(picks), 2600],
   ['ask-typing', ask(picks) + `; setTimeout(() => ${type('都不要')}, 2000)`, 2600],
   // 第一次见面和找电脑
   ['first', "coolink.chat.fill([]); coolink.link.setState({ phase: 'offline', computer: null }); coolink.home.firstRun()", 2600],
@@ -185,17 +224,21 @@ export const SCENES = [
   ['chat-pictures', chat(`coolink.chat.add({ kind: 'user', text: '这两张', images: [${gif}, ${gif}] })`, `coolink.chat.add({ kind: 'say', beats: [{ text: '看这张' }], images: [${gif}] })`)],
   ['chat-steps', chat("coolink.chat.add({ kind: 'activity', steps: ['查看电脑屏幕', '打开「导出」文件夹', '" + url + "'], ms: 65000 })", "document.querySelector('.chat-list').lastChild.querySelector('button').click()", "coolink.chat.add({ kind: 'say', beats: [{ text: '好了' }] })")],
   ['chat-doing', chat("coolink.link.emit('status', { kind: 'browse', text: '正在打开「导出」文件夹' })")],
+  ['chat-live', chat("coolink.chat.live(['pet_cua_screenshot', 'pet_cua_click', 'alarm_set'], 'alarm_set')", "document.querySelector('.live button').click()")],
+  ['chat-runs', chat("for (let i = 0; i < 4; i++) coolink.chat.add({ kind: 'activity', steps: ['pet_cua_screenshot', 'edit_file', 'pet_act'].slice(i % 3), ms: 9000 })", "document.querySelector('.run button').click()", "for (let i = 0; i < 5; i++) coolink.chat.add({ kind: 'touch', touch: 'throw' })", 'setTimeout(coolink.chat.shown, 400)')],
+  ['chat-runs-mine', chat("for (let i = 0; i < 5; i++) coolink.chat.add({ kind: 'touch', touch: i % 2 ? 'throw' : 'crash' })", "document.querySelector('.run button').click()")],
   ['chat-up', chat(`coolink.chat.fill(Array.from({ length: 60 }, (_, i) => ({ kind: i % 2 ? 'say' : 'user', ts: Date.now() - 1e6 + i * 1000, text: '第' + i + '句', beats: [{ text: '第' + i + '句的回答' }] })))`, scroll('chat', 900))],
   ['chat-ask', chat(ask(picks)), 1600],
   ['chat-offline', chat('coolink.link.disconnect()')],
   ['chat-paused', chat('coolink.apply({ paused: true })')],
   // 装扮
   ['dress', "coolink.open('dress')"],
-  ['dress-mid', "coolink.open('dress'); " + scroll('dress', 500), 1500],
-  ['dress-end', "coolink.open('dress'); " + scroll('dress', 9999), 1500],
-  ['dress-saved', "coolink.open('dress'); document.querySelector('[data-save]').click(); " + scroll('dress', 0), 1500],
-  ['dress-whale', "coolink.wearSkin({ ...coolink.store.get().skin, figure: 'whale' }); coolink.open('dress'); " + scroll('dress', 9999), 2500],
-  ['dress-full', "coolink.panel.show('dress', 'full')", 1500],
+  ['dress-size', "coolink.open('dress'); " + turn('.parts', 0), 1500],
+  ['dress-head', "coolink.open('dress'); " + turn('.parts', 4) + "; setTimeout(() => " + turn('.picks', 6).replace(/;$/, '') + ", 400)", 1800],
+  ['dress-bare', "coolink.open('dress'); " + turn('.parts', 5), 1500],
+  ['dress-saved', "coolink.open('dress'); document.querySelector('[data-save]').click(); " + turn('.parts', 1), 1500],
+  ['dress-whale', "coolink.wearSkin({ ...coolink.store.get().skin, figure: 'whale' }); coolink.open('dress'); setTimeout(() => " + turn('.parts', 4).replace(/;$/, '') + ", 300)", 2500],
+  ['dress-low', "coolink.open('dress'); " + scroll('dress', 9999), 1500],
   // 设置
   ['settings', "coolink.open('settings')"],
   ['settings-mid', "coolink.open('settings'); " + scroll('settings', 420), 1500],

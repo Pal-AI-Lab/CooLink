@@ -12,6 +12,7 @@
 <div id="other" class="other" hidden></div>
 <div id="wall"></div>
 <div id="glow"></div>
+<div id="podium" hidden></div>
 <!-- the floor Coo stands on, or in a wide window what stands beside it: a page once pulled up, the last line said, the answers to a question, the input bar -->
 <section id="panel" data-page="talk">
   <button class="grab" type="button"><i></i></button>
@@ -20,20 +21,18 @@
   <div id="answers" hidden></div>
   <form id="composer">
     <div class="c-field">
-      <div class="c-listen" id="listen" hidden><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span></span></div>
       <div class="c-thumbs" id="thumbs" hidden></div>
-      <div class="c-row">
-        <textarea id="text" rows="1" enterkeyhint="send" autocomplete="off"></textarea>
-        <button class="c-in" type="button" id="btnImage"></button>
-      </div>
+      <button class="c-in c-add" type="button" id="btnImage"></button>
+      <textarea id="text" rows="1" enterkeyhint="send" autocomplete="off"></textarea>
+      <div class="c-listen" id="listen" hidden><span class="wave"><i></i><i></i><i></i><i></i><i></i></span><span></span></div>
+      <div class="c-ends"><button class="c-in c-talk" type="button" id="btnTalk"></button><button class="c-in c-send" type="submit" id="btnSend"></button></div>
     </div>
-    <button class="c-main" type="button" id="btnMain"></button>
     <input type="file" id="imageFile" accept="image/*" multiple hidden>
   </form>
 </section>
 <!-- the body (its shadow and particles too), run by its figure pack in a sandboxed frame (/web/body-host.js) -->
 <div class="stage" id="stage"><div class="figure-layer" id="figureLayer"></div></div>
-<header id="top"><h1 class="unseen">CooLink</h1><div id="forCoo" role="group"></div><nav id="places"></nav></header>
+<header id="top"><h1 class="unseen">CooLink</h1><div id="forCoo" role="group"></div><div id="tries" role="group"></div><nav id="places"></nav></header>
 <div class="tools" id="toolsL" hidden></div><div class="tools" id="toolsR" hidden></div>
 <div class="bubble heard said" id="said" hidden></div>
 <div class="bubble" id="bubble" hidden></div>

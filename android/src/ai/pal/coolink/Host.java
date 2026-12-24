@@ -108,7 +108,6 @@ final class Host {
       case "listen": ears.listen(p.optString("lang", "zh-CN"), answer); break;
       case "heardEnough": ears.enough(); answer.to(null); break;
       case "stopListening": ears.drop(); answer.to(null); break;
-      case "open": body.openOutside(Uri.parse(p.getString("url"))); answer.to(null); break;
       case "secretGet": disk.execute(() -> { try { answer.to(secrets.get(p.getString("name"))); } catch (JSONException e) { throw new IllegalStateException(e); } }); break;
       case "secretSet": disk(q(() -> secrets.set(p.getString("name"), p.isNull("value") ? null : p.getString("value"))), answer); break;
       case "packBegin": disk(q(() -> packs.begin(p.getString("id"))), answer); break;

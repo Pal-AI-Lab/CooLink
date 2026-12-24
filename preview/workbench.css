@@ -36,6 +36,21 @@ button, input{font:inherit; color:inherit} button{cursor:pointer}
 #arrow{width:36px; height:36px; margin-top:-18px; display:grid; place-items:center; border-radius:50%; background:#24282dd9; color:#fff; opacity:0; pointer-events:none}
 #dark{inset:0; width:100%; height:100%; padding:0; border:0; background:#000; color:#5d646b; cursor:pointer}
 
+/* 转屏、合上展开的过渡;位置和角度由 workbench.js 的 moves() 写 */
+.moving{view-transition-name:none}
+.moving #device{view-transition-name:body; box-shadow:0 0 0 2px #3C4147, 0 0 0 4px #8D949B, 0 0 0 5px #50565D}
+.moving #screen{view-transition-name:page} .moving #creases{view-transition-name:creases} .moving #hole{view-transition-name:hole}
+::view-transition{pointer-events:none; animation:fits .46s linear; filter:drop-shadow(0 26px 60px rgba(10,20,30,.3))}
+::view-transition-group(*){transform:none; animation:body .46s var(--ease) both}
+::view-transition-group(page), ::view-transition-group(creases){animation-name:glass; overflow:clip}
+::view-transition-group(hole){animation-name:hole}
+::view-transition-old(*){display:none} ::view-transition-new(*){animation:none; width:100%; height:100%}
+::view-transition-image-pair(page){animation:upright .46s var(--ease) both}
+::view-transition-old(page), ::view-transition-new(page){display:block; inset:50% auto auto 50%; translate:-50% -50%}
+::view-transition-old(page){animation:was .46s var(--ease) both, out .2s .1s linear both}
+::view-transition-new(page){animation:is .46s var(--ease) both, in .2s .1s linear both}
+@keyframes out{to{opacity:0}} @keyframes in{from{opacity:0}}
+
 /* 桌面 */
 #home{inset:0; display:flex; flex-direction:column; justify-content:space-between; background:linear-gradient(165deg,#3E5C76,#748CAB 48%,#C9ADA7); color:#fff; text-align:center}
 #home time{display:block; margin-top:9%; font:300 68px/1.1 system-ui} #home p{margin:4px 0 0; font-size:15px}

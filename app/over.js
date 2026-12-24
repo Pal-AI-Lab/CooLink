@@ -1,18 +1,17 @@
 /** Coo over another app: going there and coming back, the system's yes it needs, and the preview's stand-ins for that app and for a notification. */
+import { $, esc } from './dom.js';
 import { measure } from './edges.js';
 import { sheet } from './sheet.js';
-import { esc } from './talk.js';
 import { T as S } from './text.js';
 
 /** Coo is a guest there and smaller than at home. */
 const GUEST = .72;
-const $ = (s) => document.querySelector(s);
 
-export function createOver({ scripted, stage, panel, talk, buttons, frames, platform, store, link, front, buzz, blur, face, apply, stay, redraw, quiet }) {
+export function createOver({ scripted, stage, panel, talk, buttons, frames, platform, store, link, front, buzz, leave, face, apply, stay, redraw, quiet }) {
   let on = false, leftAt = 'talk';
   function set(to) {
     if (to === on) return;
-    if (to) { leftAt = panel.page === 'connect' ? 'settings' : panel.page; panel.show('talk'); blur(); }
+    if (to) { leftAt = panel.page === 'connect' ? 'settings' : panel.page; panel.show('talk'); leave(); }
     on = to;
     document.body.classList.toggle('floating', on); document.documentElement.classList.toggle('over', on && !scripted); measure();
     buttons.close(); talk.setQuiet(!on && quiet()); talk.moved();

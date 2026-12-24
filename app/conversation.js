@@ -25,6 +25,10 @@ export function createConversation({ link, stage, talk, chat, panel, composer, p
   const away = (d) => { if (store.get().notify && document.hidden) platform.notify(d); };
   link.on('status', (s) => { working = !!s; talk.status(s); stage.set({ thinking: s?.kind === 'think', status: s && s.kind !== 'think' ? s.kind : null }); chat.doing(s && (s.text || S.thinking)); });
   link.on('say', (beats) => { chat.add({ kind: 'say', beats, ts: Date.now() }); talk.say(beats); away({ text: beats.map((b) => b.text).filter(Boolean).join('\n') }); if (floating()) buzz(20); });
+  link.on('doing', ({ steps, now }) => chat.live(steps, now));
+  // out of reach or paused, nothing is under way that the page could tell of
+  link.on('state', (s) => { if (s.phase !== 'connected') chat.live([]); });
+  link.on('paused', (on) => { if (on) chat.live([]); });
   link.on('activity', (a) => chat.add({ kind: 'activity', ts: Date.now(), ...a }));
   link.on('act', (actions) => stage.do(...actions));
 
@@ -61,7 +65,7 @@ export function createConversation({ link, stage, talk, chat, panel, composer, p
   platform.on('answered', answered);
 
   return {
-    settle, answered, failed,
+    answered, failed,
     get working() { return working; },
     /** The computer is there: what was missed comes first, then what was kept for it. */
     resume: () => void catchUp().catch(failed).then(sayKept),

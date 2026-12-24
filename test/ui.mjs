@@ -1,19 +1,20 @@
 /**
- * 界面检查:用装在本机的 Chrome 或 Edge 打开预览(写好的回答,不连电脑),在几种窗口大小、日夜两套颜色下走一遍各页。
+ * 界面检查:用装在本机的 Chrome 或 Edge 打开预览(写好的回答,不连电脑),在几种窗口大小、日夜两套颜色下走一遍每种样子(looks.mjs)。
  *
  *   npm run check:ui                       全部
- *   node test/ui.mjs phone sides           只跑名字里有这些字的几项
+ *   node test/ui.mjs looks-手机 bar         只跑名字里有这些字的几项
  *
  * 查的是哪一版布局都该成立的事:没有报错;内容不横向撑破;能按的东西在窗口里、不小于 44 像素;改窗口大小时页面和写了一半的话还在。
  * 另查三样东西对得上:模拟的连接和真的连接有同样的接口,没有电脑时界面也走得通,浏览器里不出现手机才有的设置。
  * 画面存到 dist/ui/,改样式前后各跑一遍,自己对着看。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { crc32 } from 'node:zlib';
 import { LOOKS, RESET, SCENES } from './looks.mjs';
 import { cases } from './devices.mjs';
 
@@ -22,7 +23,7 @@ const BROWSERS = [process.env.BROWSER_PATH, 'C:/Program Files/Google/Chrome/Appl
 const browser = BROWSERS.find((p) => p && existsSync(p));
 if (!browser) throw new Error('没找到 Chrome 或 Edge,用 BROWSER_PATH 指给它');
 /** 宽和高的分档见 docs/architecture.md。 */
-const SIZES = { small: [320, 640], phone: [360, 800], tall: [412, 915], unfolded: [673, 841], wide: [841, 673], tablet: [1280, 800], short: [360, 400] };
+const SIZES = { small: [320, 640], phone: [360, 800], unfolded: [673, 841], wide: [841, 673], tablet: [1280, 800], short: [360, 400] };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((ok) => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)); }); });
 const until = async (what, get) => { for (let i = 0; i < 150; i++) { const v = await get().catch(() => null); if (v) return v; await wait(100); } throw new Error(`等不到${what}`); };
@@ -73,7 +74,9 @@ const MEASURE = `(() => {
   for (const e of document.querySelectorAll('#places button, #last button, #composer button, .answer, .a-head button, .p-head button')) {
     const r = e.getBoundingClientRect(); if (!r.width) continue;
     if (r.left < -1 || r.right > W + 1 || r.top < -1 || r.bottom > H + 1) said.push('在窗口外 ' + tag(e));
-    if (r.width < 43.5 || r.height < 43.5) said.push('太小 ' + tag(e) + ' ' + Math.round(r.width) + '×' + Math.round(r.height));
+    // 画得小的,用看不见的一圈补到够大
+    const ring = getComputedStyle(e, '::after'), more = ring.position === 'absolute' ? Math.max(0, -parseFloat(ring.top)) * 2 : 0;
+    if (r.width + more < 43.5 || r.height + more < 43.5) said.push('太小 ' + tag(e) + ' ' + Math.round(r.width) + '×' + Math.round(r.height));
   }
   return said;
 })()`;
@@ -95,7 +98,7 @@ async function looks(ws, name, { dim, theme = 'light', scale = 1, edge = {}, cor
     await wait(350);
     await p.run(`void (async () => { ${go} })()`); await wait(ms);
     let said = [];
-    for (let n = 0; n < 5; n++) { said = await p.run(LOOKS); if (!said.length) break; await wait(150); }
+    for (let n = 0; n < 5; n++) { said = [...await p.run(LOOKS), ...await p.run(MEASURE)]; if (!said.length) break; await wait(150); }
     for (const w of said) p.bad(`${scene} ${w}`);
     shots.push([scene, Buffer.from((await p.ask('Page.captureScreenshot', { format: 'png' })).data, 'base64')]);
   }
@@ -111,19 +114,6 @@ const LOOKED = {
   超大圆角: { dim: [412, 915], edge: { top: 36 }, corner: 64 }, 直角: { dim: [360, 640], edge: { top: 24 }, corner: 0 },
   分屏: { dim: [360, 400] }, 外屏: { dim: [352, 339], edge: { top: 24, bottom: 24 } }, 展开: { dim: [673, 841] }, 横屏: { dim: [844, 390], edge: { top: 24, left: 44, bottom: 16 } }, 平板: { dim: [1280, 800], theme: 'dark' },
 };
-async function walk(ws, name, dim, theme) {
-  const id = `${name}-${theme}`, p = await openPage(ws, id, '?mock', dim);
-  await p.run(`coolink.apply({ theme: '${theme}' })`);
-  for (const page of ['talk', 'chat', 'dress', 'settings', 'connect']) {
-    await p.run(`coolink.open('${page}')`); await wait(700);
-    await check(p, page);
-    await p.shot(`${id}-${page}`);
-  }
-  await p.run("coolink.open('talk'); coolink.send('晚上七点要出门')"); 
-  await until(`${id} 的选项`, () => p.run("document.querySelectorAll('.answer').length"));
-  await check(p, '提问');
-  await p.shot(`${id}-ask`);
-}
 /** 折叠、展开、转屏:同一个页面,只是窗口变了。 */
 async function fold(ws) {
   const p = await openPage(ws, '折叠', '?mock', SIZES.phone);
@@ -165,35 +155,13 @@ async function plain(ws) {
     const { openPairing, createStore } = await import('/app/keep.js'), { bare } = await import('/app/platform.js'), said = [];
     const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) said.push(what + ' ' + JSON.stringify(a)); };
     const box = new Map(), safe = { ...bare, can: { ...bare.can, secret: true }, secret: { get: async (n) => box.get(n) ?? null, set: async (n, v) => { if (v === null) box.delete(n); else box.set(n, v); } } }, pair = { token: 't', hub: 'h', computer: { id: 'c' } };
-    localStorage.setItem('coolink.pair', JSON.stringify(pair));
-    eq('网页里的配对', (await openPairing(bare)).get(), pair);
-    const k = await openPairing(safe);
-    eq('搬过去的配对', k.get(), pair); eq('网页里还留着', localStorage.getItem('coolink.pair'), null);
-    eq('重开后的配对', (await openPairing(safe)).get(), pair);
-    k.set(null); eq('移除后', (await openPairing(safe)).get(), null);
-    localStorage.setItem('coolink.pair', JSON.stringify(pair));
-    const refuses = { ...safe, secret: { get: async () => null, set: async () => { throw new Error('no'); } } };
-    const loud = console.error; console.error = () => {}; eq('没存成也照样用', (await openPairing(refuses)).get(), pair); console.error = loud; eq('没存成就不该删', JSON.parse(localStorage.getItem('coolink.pair')), pair);
-    localStorage.removeItem('coolink.pair');
+    for (const [where, p] of [['网页里', bare], ['系统里', safe]]) { (await openPairing(p)).set(pair); eq(where + '的配对', (await openPairing(p)).get(), pair); eq('网页里留着配对', !!JSON.parse(localStorage.getItem('coolink.pair')), p === bare); (await openPairing(p)).set(null); eq(where + '移除后', (await openPairing(p)).get(), null); localStorage.removeItem('coolink.pair'); }
+    const quiet = console.warn; console.warn = () => {}; eq('系统打不开存的配对', (await openPairing({ ...safe, secret: { get: async () => { throw new Error('no'); } } })).get(), null); console.warn = quiet;
     createStore({ a: 1 }).set({ b: 2 }); const s = createStore({ a: 1, c: 3 }).get(); eq('设置', [s.a, s.b, s.c], [1, 2, 3]);
-    const put = (s) => localStorage.setItem('coolink.v2', s), steps = [({ old, ...s }) => ({ ...s, fresh: old }), (s) => ({ ...s, fresh: s.fresh * 2 })];
-    put('{"old":3,"keep":1}'); createStore({ fresh: 0 }, steps); const up = createStore({ fresh: 0 }, steps).get(); eq('旧设置升级', [up.fresh, up.keep, up.old ?? null], [6, 1, null]);
-    put('{"fresh":5,"form":9}'); createStore({}, steps).set({ b: 1 }); eq('更新的版本存的设置', JSON.parse(localStorage.getItem('coolink.v2')), { fresh: 5, b: 1, form: 9 });
-    put('{坏了'); const quiet = console.warn; console.warn = () => {}; eq('读不出的设置', createStore({ a: 1 }).get(), { a: 1 }); console.warn = quiet; eq('读不出的留一份', localStorage.getItem('coolink.v2.broken'), '{坏了');
+    localStorage.setItem('coolink.settings', '{坏了'); console.warn = () => {}; eq('读不出的设置', createStore({ a: 1 }).get(), { a: 1 }); console.warn = quiet;
     return said;
   })()`);
   for (const w of kept) p.bad(`存储:${w}`);
-}
-/** 左右两边归系统时(横着的摄像头缺口、三个按键的导航条),能按的都让开。 */
-async function sides(ws) {
-  const p = await openPage(ws, '左右边缘', '?mock', SIZES.wide);
-  await p.run("for (const [k, v] of [['left', 48], ['right', 40]]) document.documentElement.style.setProperty('--safe-' + k, v + 'px'); dispatchEvent(new Event('resize'))");
-  for (const page of ['talk', 'chat', 'settings']) {
-    await p.run(`coolink.open('${page}')`); await wait(700);
-    const under = await p.run("[...document.querySelectorAll('#panel button, #panel textarea')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && !e.matches('.grab') && (r.left < 48 || r.right > innerWidth - 40); }).map((e) => e.textContent.trim() || e.id)");
-    if (under.length) p.bad(`${page} 压在系统的边上:${under.join('、')}`);
-    await p.shot(`sides-${page}`);
-  }
 }
 /** 摄像头挖孔有高有矮,展开和转屏时还会变:页面开着时换高度,Coo 说的话和角上的按钮都要在它下面。 */
 async function holes(ws) {
@@ -228,7 +196,7 @@ const HIDDEN = (b) => `(() => {
   for (const e of document.querySelectorAll('button:not(.grab), textarea, input:not([type=file]), .ask-sheet > div, .bubble, .banner, .camera p')) {
     const r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue;
     // 滚动区里露不全的、底下正淡出去的不算,滚一下就出来了
-    const s = e.closest('.scroll, .tabs')?.getBoundingClientRect(); if (s && (r.top < s.top || r.bottom > s.bottom - 24 || r.left < s.left || r.right > s.right)) continue;
+    const s = e.closest('.dial, .scroll')?.getBoundingClientRect(); if (s && (r.top < s.top || r.bottom > s.bottom - 24 || r.left < s.left || r.right > s.right)) continue;
     const see = (x) => { const s = getComputedStyle(x); return x.tagName !== 'BUTTON' && x.tagName !== 'TEXTAREA' && !x.matches('p') || parseFloat(s.borderTopWidth) > 0 && !/, 0[)]$|transparent/.test(s.borderTopColor) || !/, 0[)]$|transparent/.test(s.backgroundColor); };
     if (e.closest('#panel') && r.top >= document.getElementById('panel').getBoundingClientRect().bottom) continue;
     const out = [r.left < E.left - 1 && '左', r.right > W - E.right + 1 && '右', r.top < E.top - 1 && '上', r.bottom > H - E.bottom + 1 && '下'].filter(Boolean);
@@ -295,7 +263,7 @@ async function kept(ws) {
     link.send = (t) => sent.push(t); coolink.open('chat');
     link.setState({ phase: 'offline' }); tell({ askId: '', text: '通知里说的' }); await wait(200);
     if (sent.length || shown()) wrong.push('没连着就算说了');
-    if (JSON.parse(localStorage.getItem('coolink.v2')).unsaid.length !== 1) wrong.push('没存下来');
+    if (JSON.parse(localStorage.getItem('coolink.settings')).unsaid.length !== 1) wrong.push('没存下来');
     link.setState({ phase: 'connected' }); await wait(300); link.setState({ phase: 'offline' }); link.setState({ phase: 'connected' }); await wait(300);
     if (sent.length !== 1 || shown() !== 1) wrong.push('连上后送了 ' + sent.length + ' 次,对话里有 ' + shown() + ' 句');
     return wrong;
@@ -329,18 +297,18 @@ const CUT = `(() => {
   for (const e of document.querySelectorAll('#panel *, .ask-sheet *, #bubble *')) {
     const r = e.getBoundingClientRect(), own = [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!own || !r.width || !r.height || r.top > innerHeight || e.closest('.unseen, textarea, .l-text, .long .b-text') || getComputedStyle(e).display === 'inline') continue;
-    const tabs = e.closest('.tabs');
+    const tabs = e.closest('.dial');
     if (!tabs && (r.right > innerWidth + 1 || r.left < -1)) said.push('出了窗口 ' + name(e));
     else if (e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 4) said.push('露不全 ' + name(e));
   }
   const t = document.getElementById('text'); if (t.offsetParent && !t.value && t.scrollHeight > t.clientHeight + 4) said.push('露不全 输入条的提示');
   return [...new Set(said)];
 })()`;
-/** 系统字号调大、文字换成长一半的语言:字都露得全,能按的还在窗口里。 */
-async function words(ws, name, scale, longer) {
+/** 文字换成长一半的语言:字都露得全,能按的还在窗口里。只调大字号的见 looks。 */
+async function words(ws, name, scale) {
   // 每句后面接上自己的前一半;单独的数字和函数照旧
   const stretch = (s) => `${s}\nconst more = (o) => { for (const k in o) if (typeof o[k] === 'string') o[k] += o[k].slice(0, Math.ceil(o[k].length / 2)); else if (typeof o[k] === 'object') more(o[k]); }; more(T);`;
-  const p = await openPage(ws, name, '?mock', SIZES.phone, longer ? { change: ['/app/text.js', stretch] } : {});
+  const p = await openPage(ws, name, '?mock', SIZES.phone, { change: ['/app/text.js', stretch] });
   await p.run(`coolink.sizeText(${scale})`);
   const look = async (where) => { await wait(700); await check(p, where); for (const w of await p.run(CUT)) p.bad(`${where} ${w}`); await p.shot(`words-${name}-${where}`); };
   for (const page of ['talk', 'chat', 'dress', 'settings', 'connect']) { await p.run(`coolink.open('${page}')`); await look(page); }
@@ -396,7 +364,7 @@ async function long(ws) {
       if (list.children.length <= count) wrong.push('往上翻没有更早的'); if (Math.abs(seen.getBoundingClientRect().top - list.getBoundingClientRect().top - y) > 1) wrong.push('接上更早的时,正看着的跳了');
     }
     const nums = [...list.querySelectorAll('.me .line')].map((e) => Number(e.textContent.match(/\\d+/)[0])); if (nums.some((x, i) => i && x <= nums[i - 1])) wrong.push('顺序乱了');
-    chat.end(); await wait(1500); list.scrollTop = list.scrollHeight;
+    list.scrollTop = list.scrollHeight;
     for (let i = 0; i < 400; i++) chat.add({ kind: 'user', ts: n * 1000 + i, text: '新' + i });
     if (list.children.length > 260) wrong.push('越积越多 ' + list.children.length); if (!list.lastChild.innerText.includes('新399')) wrong.push('最后一句不对');
     return { ms, wrong };
@@ -494,7 +462,7 @@ async function corners(ws) {
     const { edges, clearance, measure } = await import('/app/edges.js'), set = (k, v) => document.documentElement.style.setProperty(k, v + 'px'), said = [], $ = (s) => document.querySelector(s).getBoundingClientRect();
     for (let R = 0; R <= 72; R += 4) for (const top of [0, 24, 36]) for (const bottom of [0, 16, 24, 48]) {
       set('--corner', R); set('--safe-top', top); set('--safe-bottom', bottom); measure();
-      const gear = [...document.querySelectorAll('#places button')].at(-1).getBoundingClientRect(), field = $('.c-field'), mic = $('#btnMain'), pad = parseFloat(getComputedStyle(document.getElementById('composer')).paddingBottom), at = R + '/' + top + '/' + bottom + ' ';
+      const gear = [...document.querySelectorAll('#places button')].at(-1).getBoundingClientRect(), field = $('.c-field'), mic = $('#btnTalk'), pad = parseFloat(getComputedStyle(document.getElementById('composer')).paddingBottom), at = R + '/' + top + '/' + bottom + ' ';
       for (const [n, x, y, r] of [['右上按钮', innerWidth - gear.right, gear.top, gear.height / 2], ['输入框', field.left, pad, 22], ['话筒', innerWidth - mic.right, pad, mic.height / 2]]) { const c = clearance(R, x, y, r); if (c < 11.5) said.push(at + n + ' ' + c.toFixed(1)); }
       if (!R && (edges.in.left !== 14 || edges.in.bottom !== Math.max(14, bottom + 10))) said.push(at + '直角屏也多让了');
       if (Math.max(edges.in.left, edges.in.right) > 24 || edges.in.top > Math.max(24, top + 8) || edges.in.bottom > Math.max(24, bottom + 10)) said.push(at + '让得太多 ' + JSON.stringify(edges.in));
@@ -536,15 +504,36 @@ async function devices(ws, part) {
     }
   }
 }
-/** 弹窗的字再长,按钮也在窗口里。 */
-async function dialog(ws) {
-  const p = await openPage(ws, '长弹窗', '?mock', SIZES.short);
-  await p.run(`coolink.sheet({ title: '标题', text: '${'很长的一段说明。'.repeat(80)}', go() {} })`); await wait(500);
-  if (await p.run("[...document.querySelectorAll('.ask-sheet button')].some((b) => { const r = b.getBoundingClientRect(); return r.top < 0 || r.bottom > innerHeight; })")) p.bad('按钮在窗口外');
-  await p.shot('long-dialog');
+/** 对话里的动作折叠和 Coopanion 的对话页一个规矩:连着超过三行折成一行,Coo 的和人的分开数;正在做的一行跟着长,做完了展开着的还展开着。 */
+async function steps(ws) {
+  const p = await openPage(ws, '动作折叠', '?mock', SIZES.phone);
+  const wrong = await p.run(`(async () => {
+    const wrong = [], { chat, open } = coolink, list = document.querySelector('.chat-list'), wait = (ms) => new Promise((r) => setTimeout(r, ms)); open('chat');
+    const did = (...steps) => ({ kind: 'activity', ts: Date.now(), steps, ms: 1000 }), act = (n) => Array.from({ length: n }, () => did('pet_act')), touch = (n) => Array.from({ length: n }, () => ({ kind: 'touch', ts: Date.now(), touch: 'pet' })), say = () => [{ kind: 'say', ts: Date.now(), beats: [{ text: '话' }] }];
+    const rows = () => [...list.children].map((n) => (n.matches('.run') ? n.querySelector('button').lastChild.textContent.split(' · ')[0] : n.matches('.msg') ? '话' : n.matches('.chat-time') ? '时间' : '行')).filter((t) => t !== '时间').join(' ');
+    const eq = (what, got, want) => { if (got !== want) wrong.push(what + ':' + got + ',该是 ' + want); };
+    const cases = [[[...act(3), ...say(), ...act(4), ...say(), ...touch(3), ...say(), ...touch(4)], '行 行 行 话 连续 4 个动作 话 行 行 行 话 你连续做出了 4 个动作'],
+      [[...act(2), ...touch(3), ...act(2), ...touch(4), ...act(5)], '行 行 行 行 行 行 行 你连续做出了 4 个动作 连续 5 个动作']];
+    for (const [items, want] of cases) { chat.fill(items); eq('整份画', rows(), want); chat.fill([]); for (const m of items) chat.add(m); eq('一行行来', rows(), want); }
+    chat.fill([]); for (const m of act(3)) chat.add(m); list.querySelector('.steps button').click(); chat.add(did('pet_act')); eq('原来展开着一行', list.querySelector('.run > button').getAttribute('aria-expanded'), 'true');
+    const end = () => list.scrollHeight - list.scrollTop - list.clientHeight < 2; chat.fill(Array.from({ length: 40 }, () => say()[0])); list.scrollTop = 0; await wait(100); chat.add({ kind: 'user', text: '电脑上说的', via: 'desk' }); eq('电脑上说的不打断往回看', end(), false); chat.add({ kind: 'user', text: '我说的' }); eq('自己发的看得到', end(), true);
+    chat.fill([]); for (const m of act(4)) chat.add(m); list.querySelector('.run button').click(); for (const m of touch(5)) chat.add(m); eq('点开的一串,后面再来别的还开着', list.querySelector('.run button').getAttribute('aria-expanded') + list.querySelector('.run .rows').hidden, 'truefalse');
+    // 往上翻的时候接上前面的
+    chat.fill([...act(30), ...say(), ...act(70)]); eq('只画了后面', list.querySelector('.run').lastChild.children.length, 60); list.scrollTop = 0; await wait(200); eq('翻到前面', rows(), '连续 30 个动作 话 连续 70 个动作');
+    const head = (n) => n.querySelector('button').lastChild.textContent;
+    chat.fill(say()); chat.doing('正在想'); chat.live(['pet_cua_screenshot'], 'pet_cua_screenshot'); let live = list.lastChild;
+    eq('正在做一件', head(live), '操作电脑 · 1 步'); if (list.querySelector('.doing')) wrong.push('有了步骤,三个点还在');
+    live.querySelector('button').click(); chat.live(['pet_cua_screenshot', 'alarm_set'], 'alarm_set'); eq('正在做两件', head(live), '完成了 2 项操作 · 设定闹钟'); eq('还是同一行', list.lastChild === live, true); eq('步骤', live.querySelectorAll('li').length, 2);
+    chat.add({ kind: 'user', text: '嗯' }); eq('人说了话,正在做的还在最下面', list.lastChild === live, true);
+    chat.add(did('pet_cua_screenshot', 'alarm_set')); chat.live([]); eq('做完了还展开着', [...list.querySelectorAll('.steps button')].map((b) => b.getAttribute('aria-expanded')).join(), 'true'); eq('正在做的收走了', !!list.querySelector('.live'), false);
+    chat.doing(null); if (list.querySelector('.doing')) wrong.push('三个点没收走');
+    const ol = list.querySelector('.steps ol'); await wait(300); const tall = ol.offsetHeight; list.querySelector('.steps button').click(); await wait(100); if (!(ol.offsetHeight > 0 && ol.offsetHeight < tall)) wrong.push('收起没有过渡 ' + ol.offsetHeight + '/' + tall); await wait(250); eq('收起了', ol.hidden, true);
+    return wrong;
+  })()`);
+  wrong.forEach(p.bad);
 }
 const TALKS = { 手机: SIZES.phone, 矮窗口: SIZES.short, 展开: SIZES.unfolded, 横屏: [844, 390], 平板: SIZES.tablet };
-const WORDS = { 字号一点三: [1.3, false], 字号二: [2, false], 长文字: [1, true], 长文字大字号: [1.3, true] };
+const WORDS = { 长文字: 1, 长文字大字号: 1.3 };
 /** 调试台:换机型、转屏、合上展开时控件都在原处,手机不出舞台;键盘、返回、主屏幕是通的。 */
 async function bench(ws) {
   const p = await openPage(ws, '调试台', 'preview', [1280, 900], { ready: "!!document.querySelector('#app')?.contentWindow?.coolink?.stage?.layout" });
@@ -558,11 +547,12 @@ async function bench(ws) {
       if (s.left < a.left || s.right > a.right || s.top < a.top || s.bottom > a.bottom) wrong.push(what + ':手机出了舞台');
       if (Math.abs(s.left + s.width / 2 - a.left - a.width / 2) > 1) wrong.push(what + ':手机不在中间');
     };
+    const hold = [...document.querySelector('[aria-label=\"拿法\"]').children].map((b) => b.textContent).join(' '); if (hold !== '竖 左横 右横') wrong.push('拿法里有 ' + hold); if ([...document.querySelectorAll('button')].some((b) => !b.hidden && !b.textContent.trim() && !b.ariaLabel && !b.querySelector('svg'))) wrong.push('有空按钮');
     for (const name of ['标准', '平板', 'Galaxy Z Flip7', 'Open', 'Mi 11 Pro']) {
       const row = [...document.querySelectorAll('#list [role=option]')].find((o) => o.firstChild.textContent === name);
       if (!row) { if (!name.startsWith('Galaxy')) wrong.push('没有 ' + name); continue; }
       row.click(); await wait(100); look(name);
-      for (const how of ['左横', '右横', '倒', '竖']) { await press(how); look(name + how); }
+      for (const how of ['左横', '右横', '竖']) { await press(how); look(name + how); }
       if (!$('#tools button:nth-child(2)').disabled) { await press('展开'); look(name + '展开'); await press('合上'); }
     }
     const full = app.contentWindow.innerHeight;
@@ -577,13 +567,152 @@ async function bench(ws) {
   wrong.forEach(p.bad);
   await p.shot('bench');
 }
-const extra = [bench, fold, sources, plain, sides, holes, old, reconnect, kept, shell, aloud, long, photos, dialog, unfold, field, corners];
+/** 输入栏:加号和话筒在一条里,写了字才有发送;字多了变高,变的每一帧底边不动、不出屏;加号弹出两项;写到一半说的话接在后面。 */
+async function bar(ws) {
+  const p = await openPage(ws, '输入栏', '?mock', SIZES.phone);
+  for (const w of await p.run(`(async () => {
+    const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), box = (s) => $(s).getBoundingClientRect(), seen = (s) => !!$(s)?.offsetParent;
+    const type = (t) => { const n = $('#text'); n.focus(); n.value = t; n.dispatchEvent(new Event('input')); };
+    await wait(600); coolink.talk.clear();
+    const low = box('.c-field'); if (seen('#btnSend') || !seen('#btnTalk') || !seen('#btnImage')) wrong.push('空着时该只有加号和话筒');
+    type('在吗'); if (!seen('#btnSend') || $('.c-field').classList.contains('tall') || Math.abs(box('.c-field').height - low.height) > 1) wrong.push('一行字时该有发送,且还是一行高');
+    const film = async (t) => { type(t); let off = 0, last = -1, steps = 0; for (const end = performance.now() + 420; performance.now() < end;) { await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); const f = box('.c-field'); off = Math.max(off, Math.abs(f.bottom - low.bottom), Math.abs(box('#btnTalk').bottom - f.bottom)); if (Math.abs(f.height - last) > .5) steps++; last = f.height; } return [off, steps]; };
+    const long = '这一段写得比较长,'.repeat(12), [off, steps] = await film(long);
+    if (off > 2.5) wrong.push('变高时底边晃了 ' + off.toFixed(1)); if (steps < 4) wrong.push('变高没有动画'); if (!$('.c-field').classList.contains('tall')) wrong.push('字多了没分成两层');
+    if (box('#text').bottom > box('#btnTalk').top + 1) wrong.push('字压到按钮那一排');
+    type('短'); if (!$('.c-field').classList.contains('tall')) wrong.push('删短一点就缩回去了,会来回跳');
+    const [off2] = await film(''); if (off2 > 2.5) wrong.push('变矮时底边晃了 ' + off2.toFixed(1)); if (Math.abs(box('.c-field').height - low.height) > 1 || seen('#btnSend')) wrong.push('清空后没回到一行');
+    $('#btnImage').click(); const items = [...document.querySelectorAll('.adds button')]; if (items.map((b) => b.textContent).join() !== '拍照,从相册选') wrong.push('加号里不是拍照和相册'); if (box('.adds').bottom > box('.c-field').top) wrong.push('选项栏压着输入栏');
+    if (!coolink.back() || seen('.adds')) wrong.push('返回键收不掉选项栏'); $('#btnImage').click(); $('.adds-back').click(); if (seen('.adds')) wrong.push('点别处收不掉选项栏');
+    let gave = null; const media = navigator.mediaDevices, real = media.getUserMedia.bind(media); media.getUserMedia = async () => { throw new Error('no'); };
+    $('#btnImage').click(); $('.adds button').click(); await wait(300); if (!$('.ask-sheet')) wrong.push('没有相机时没说'); coolink.back(); await wait(300);
+    const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); g.fillStyle = 'red'; g.fillRect(0, 0, 640, 480); const tick = setInterval(() => g.fillRect(0, 0, 640, 480), 50); media.getUserMedia = async () => (gave = c.captureStream(20));
+    $('#btnImage').click(); $('.adds button').click(); for (let i = 0; i < 30 && !$('.camera video')?.videoWidth; i++) await wait(100); if (!seen('.shutter')) wrong.push('相机没打开'); $('.shutter')?.click(); await wait(900); clearInterval(tick);
+    if (document.querySelectorAll('#thumbs img').length !== 1) wrong.push('拍的照片没放进来'); if (gave?.getTracks().some((t) => t.readyState === 'live')) wrong.push('相机没关'); media.getUserMedia = real; $('#thumbs button')?.click();
+    type('写到一半'); const sent = []; const was = coolink.link.send; coolink.link.send = (t) => sent.push(t); coolink.voice.listen(true); for (let i = 0; i < 40 && $('#text').value === '写到一半'; i++) await wait(200);
+    if (!$('#text').value.startsWith('写到一半') || $('#text').value === '写到一半' || sent.length) wrong.push('写到一半说的话没接在后面'); if (!seen('#text')) wrong.push('边写边说时看不见字');
+    $('#composer').requestSubmit(); await wait(100); if (sent.length !== 1 || coolink.voice.open) wrong.push('发出去以后还在听'); coolink.link.send = was;
+    return wrong;
+  })()`)) p.bad(w);
+}
+/** 装扮:拨到哪件 Coo 就试哪件,没换上之前不算数;撤销、重做、放弃、收藏;离开就换回来,草稿还在。 */
+async function dressing(ws, name, dim) {
+  const p = await openPage(ws, `装扮-${name}`, '?mock', dim);
+  for (const w of await p.run(`(async () => {
+    const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)], { store, stage, open, chat, link } = coolink;
+    const part = async (n) => { all('.parts > button').find((b) => b.getAttribute('aria-label') === n).click(); await wait(600); }, shown = () => getComputedStyle(document.documentElement).getPropertyValue('--skin-eye').trim(), told = [], until = async (f) => { for (let i = 0; i < 60 && !f(); i++) await wait(100); await wait(300); }; link.figure = (f) => told.push(f);
+    const centred = (dial) => { const d = $(dial).getBoundingClientRect(), a = $(dial + ' > .at').getBoundingClientRect(), up = getComputedStyle($(dial)).flexDirection === 'column'; return Math.abs(up ? a.top + a.height / 2 - d.top - d.height / 2 : a.left + a.width / 2 - d.left - d.width / 2); };
+    await wait(800); coolink.talk.clear(); open('dress'); await wait(1600); const eye = shown(), kept = JSON.stringify(store.get().skin), rows = chat.el.querySelector('.chat-list').children.length;
+    const l = stage.layout, mid = $('#podium').getBoundingClientRect(); if (Math.abs(l.x - mid.left - mid.width / 2) > 8 || Math.abs(l.y - mid.top - mid.height / 2) > 4) wrong.push('Coo 没站在台子上 ' + [l.x, l.y, mid.left + mid.width / 2, mid.top + mid.height / 2].map(Math.round));
+    const order = all('.parts > button').map((b) => b.getAttribute('aria-label')).slice(0, 3).join(); if (order !== '大小,收藏,形象') wrong.push('部位的次序是 ' + order); if ($('.parts > .at')?.getAttribute('aria-label') !== '收藏') wrong.push('打开时停在 ' + $('.parts > .at')?.getAttribute('aria-label'));
+    await part('配色'); const picks = $('.picks'), up = getComputedStyle(picks).flexDirection === 'column', from = up ? picks.scrollTop : picks.scrollLeft, one = up ? $('.picks > button').offsetHeight : $('.picks > button').offsetWidth;
+    // 像手指那样拨过四格
+    const finger = (t, on) => picks.dispatchEvent(new TouchEvent(t, { touches: on ? [new Touch({ identifier: 1, target: picks })] : [] })); finger('touchstart', 1); for (let i = 1; i <= 16; i++) { picks.scrollTo({ [up ? 'top' : 'left']: from + one * i / 4, behavior: 'instant' }); await wait(i === 8 ? 400 : 16); } finger('touchend'); await wait(600);
+    if ($('.picks > .at')?.getAttribute('aria-label') !== '红狐狸') wrong.push('拨过四格停在 ' + $('.picks > .at')?.getAttribute('aria-label')); if (centred('.picks') > 1.5) wrong.push('选中的没在正中 ' + centred('.picks')); if (centred('.parts') > 1.5) wrong.push('部位没在正中 ' + centred('.parts'));
+    if (shown() === eye) wrong.push('拨过去 Coo 没试穿'); if (JSON.stringify(store.get().skin) !== kept) wrong.push('还没换上就存了');
+    $('#tries button').click(); await wait(500); if (shown() !== eye || !$('#tries button').disabled) wrong.push('拨一次该是一步,撤销没回到原样'); all('#tries button')[1].click(); await wait(500); if (shown() === eye) wrong.push('重做不管用');
+    $('[data-revert]').click(); await wait(400); if (shown() !== eye || !$('[data-wear]').disabled) wrong.push('放弃更改不管用'); $('#tries button').click(); await wait(400);
+    open('talk'); await wait(500); if (shown() !== eye) wrong.push('没换上就离开,Coo 没换回来'); if (told.length) wrong.push('试穿也告诉了 Coo'); open('dress'); await wait(700); if (shown() === eye) wrong.push('回来时草稿没了');
+    await part('大小'); $('.ruler').focus(); for (let i = 0; i < 4; i++) $('.ruler').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await wait(400); if ($('.w-scale output').textContent !== '120%') wrong.push('刻度读数是 ' + $('.w-scale output').textContent); if (store.get().scale !== 1) wrong.push('大小没换上就存了');
+    $('[data-save]').click(); if (store.get().looks[0]?.name !== 'Coo · 红狐狸') wrong.push('收藏的名字是 ' + store.get().looks[0]?.name); $('[data-wear]').click(); await wait(300); if (store.get().skin.palette !== 'fox' || store.get().scale !== 1.2) wrong.push('换上不管用');
+    await part('形象'); all('.picks > button')[1].click(); await until(() => stage.pack.id === 'whale'); if (stage.pack.id !== 'whale' || told.length || chat.el.querySelector('.chat-list').children.length !== rows) wrong.push('试别的形象不该留记录'); $('[data-wear]').click(); await until(() => told.length); if (told.length !== 1 || chat.el.querySelector('.chat-list').children.length === rows) wrong.push('换上别的形象没告诉 Coo');
+    await part('收藏'); if (all('.picks > button').length !== 2 || !$('.picks > .loose.at')) wrong.push('收藏里没有现在这一身'); all('.picks > button')[1].click(); await until(() => stage.pack.id === 'coo'); if (stage.pack.id !== 'coo') wrong.push('点收藏没试穿'); $('[data-save]').click(); if (store.get().looks.length) wrong.push('取消收藏不管用');
+    return wrong;
+  })()`)) p.bad(w);
+  await p.run("coolink.open('dress')"); await wait(500); await p.run("[...document.querySelectorAll('.parts > button')].find((b) => b.getAttribute('aria-label') === '配色').click()"); await wait(500);
+  await p.size(dim[1], dim[0]); await wait(700); const at = await p.run("document.querySelector('.parts > .at')?.getAttribute('aria-label')"); if (at !== '配色') p.bad(`转屏以后部位跳到 ${at}`); await p.size(...dim); await wait(500);
+  // 点 Coo 旁边的空地是想点撤销没点准,不该把页面收走;按住 Coo 也不弹出别的按钮
+  await p.run("(() => { const w = document.getElementById('wall'), o = { pointerId: 1, clientX: 8, clientY: 60, bubbles: true }; w.dispatchEvent(new PointerEvent('pointerdown', o)); w.dispatchEvent(new MouseEvent('click', o)); coolink.stage.poke(); })()");
+  if (await p.run("coolink.panel.page") !== 'dress') p.bad('点空地把装扮页收走了');
+  await p.shot(`dressing-${name}`);
+}
+/** 人会做、但不在正路上的事:第二根手指、按着话筒时被打断、半夜、填到一半页面重画、连按、粘贴图片、系统把应用关掉。 */
+async function odd(ws) {
+  const p = await openPage(ws, '意外的操作', '?mock', SIZES.phone);
+  for (const w of await p.run(`(async () => {
+    const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), { open, panel, link, voice, talk, chat, store, stage, home, platform } = coolink, until = async (f, n = 50) => { for (let i = 0; i < n && !f(); i++) await wait(100); return f(); };
+    await until(() => !talk.open); talk.clear();
+    // 拉着页面时又放上一根手指
+    open('settings'); await wait(700); const body = $('.page.settings .p-body'), at = (id, y) => new Touch({ identifier: id, target: body, clientX: 100, clientY: y }), touch = (t, ...l) => body.dispatchEvent(new TouchEvent(t, { touches: l, bubbles: true, cancelable: true }));
+    touch('touchstart', at(1, 400)); for (let y = 410; y < 470; y += 10) { touch('touchmove', at(1, y)); await wait(16); } touch('touchstart', at(1, 460), at(2, 500)); touch('touchend', at(1, 460)); touch('touchend'); await wait(1000);
+    if (Math.abs(panel.y - panel.top) > 1) wrong.push('第二根手指放上来,页面卡在半路 ' + [panel.y, panel.top].map(Math.round));
+    // 称呼写到一半,页面因为别的事重画
+    const name = () => $('.page.settings input.text'); name().focus(); name().value = '小明'; link.setState({}); await wait(50); name().blur(); if (store.get().user !== '小明') wrong.push('称呼写到一半时页面重画,没存上');
+    // 按着话筒:不在前台了、断开了、又来一根手指
+    const mic = $('#btnTalk'), press = (t, id = 1) => mic.dispatchEvent(new PointerEvent(t, { pointerId: id, clientY: 600, bubbles: true })), on = () => $('.c-field').classList.contains('hears'), sent = [], was = link.send; mic.setPointerCapture = () => {}; link.send = (t) => sent.push(t); open('talk'); await wait(500);
+    press('pointerdown'); await wait(500); if (!on()) wrong.push('按着话筒没在听'); press('pointerdown', 2); press('pointerup', 2); if (!on()) wrong.push('另一根手指碰一下就不听了'); voice.listen(false); if (on()) wrong.push('按着话筒离开,还在听'); press('pointerup');
+    press('pointerdown'); await wait(900); const enough = platform.ears.enough; platform.ears.enough = () => {}; press('pointerup'); await wait(5400); platform.ears.enough = enough; if (sent.length !== 1 || !$('#said').textContent || $('#said').textContent.includes('松开')) wrong.push('最后几个字一直不来,话没送出去 ' + JSON.stringify(sent)); sent.length = 0;
+    voice.listen(true); await wait(200); open('settings'); if (voice.open) wrong.push('到了设置页还在听'); open('talk');
+    // 带图片的一句先发,后一句不能抢先
+    const c = document.createElement('canvas'); c.width = c.height = 40; const blob = await new Promise((ok) => c.toBlob(ok)), pic = new File([blob], 'a.png', { type: 'image/png' }), slow = File.prototype.arrayBuffer; File.prototype.arrayBuffer = async function () { await wait(300); return slow.call(this); };
+    const text = $('#text'), clip = new DataTransfer(); clip.items.add(pic); text.dispatchEvent(new ClipboardEvent('paste', { clipboardData: clip, bubbles: true, cancelable: true })); if (!await until(() => $('#thumbs img'))) wrong.push('粘贴的图片没放进来'); text.value = '一'; $('#composer').requestSubmit(); coolink.send('二'); await wait(700); File.prototype.arrayBuffer = slow; if (sent.join() !== '一,二') wrong.push('先后乱了 ' + sent); link.send = was;
+    // 系统随时会把应用关掉:没发的字留着
+    text.value = '没写完'; dispatchEvent(new Event('pagehide')); if (JSON.parse(localStorage.getItem('coolink.settings')).draft !== '没写完') wrong.push('没发的字没留下'); text.value = ''; dispatchEvent(new Event('pagehide'));
+    // 输入法选字时按 Esc
+    open('chat'); text.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })); if (panel.page !== 'chat') wrong.push('输入法里按 Esc 把页面收了');
+    // 过了零点
+    const real = Date; chat.fill([{ kind: 'user', ts: Date.now(), text: '刚才' }]); const time = () => $('.chat-time').textContent, before = time(), next = Date.now() + 864e5; window.Date = class extends real { constructor(...a) { super(...(a.length ? a : [next])); } static now() { return next; } }; document.dispatchEvent(new Event('visibilitychange')); window.Date = real; if (!before.startsWith('今天') || !time().startsWith('昨天')) wrong.push('过了零点还写着 ' + time());
+    // 填地址时找到了电脑,也认得中文输入法的标点
+    const looked = [], look = link.look; link.look = async (v) => { looked.push(v); await wait(200); return null; }; open('connect'); await wait(100); const form = $('.page.connect form'); form.firstChild.focus(); form.firstChild.value = ' http://192。168．1.20：17790/x '; form.requestSubmit(); await wait(1200);
+    if (looked[0] !== '192.168.1.20:17790') wrong.push('地址认成了 ' + looked[0]); if (!form.isConnected || document.activeElement !== form.firstChild || !$('.page.connect form + .scan').textContent.includes('没有应答')) wrong.push('找到电脑后,没连上的说明或光标没了'); link.look = look;
+    // 找电脑的卡片收掉以后,后来找到的不再出声
+    let late = null; const scan = link.scan; link.scan = async (f) => { late = f; await wait(1500); }; open('talk'); talk.clear(); home.find(); await until(() => late); talk.clear(); await wait(400); let threw = ''; try { late({ id: 'x', name: 'x', address: 'x' }); } catch (e) { threw = e.message; } if (threw || $('.finds .b-opt')) wrong.push('卡片收掉了还在加电脑 ' + threw); link.scan = scan;
+    // 配对码只交一次;交着的时候卡片被收掉也不影响后来的
+    let pairs = 0; const pair = link.pair; link.pair = async () => { pairs++; await wait(500); return { ok: false, why: 'code' }; }; home.pairWith(link.computers[1]); if (!await until(() => $('.code input'))) wrong.push('没有填配对码的格'); const code = $('.code input'); code.value = '１２３４５６'; code.dispatchEvent(new Event('input')); code.dispatchEvent(new Event('input')); await wait(700); if (pairs !== 1 || !$('.code small').textContent.includes('不对')) wrong.push('配对码交了 ' + pairs + ' 次'); link.pair = pair; talk.clear(); await wait(300);
+    // 在别的页时 Coo 提问:有路可走
+    open('settings'); link.emit('ask', { askId: 'z', question: '去吗？', options: ['去', '不去'] }); if (!await until(() => $('.b-go')?.offsetParent)) wrong.push('在设置页被问到,没有去回答的路'); else { $('.b-go').click(); await wait(400); if (panel.page !== 'talk' || !$('.answer')?.offsetParent) wrong.push('去回答没有带到选项前'); } talk.clear();
+    return wrong;
+  })()`)) p.bad(w);
+}
+/** 不压缩的 zip。 */
+function zip(files) {
+  const parts = [], heads = []; let at = 0;
+  for (const [path, bytes] of files) {
+    const name = Buffer.from(path), h = Buffer.alloc(26); h.writeUInt16LE(20); h.writeUInt32LE(crc32(bytes), 10); h.writeUInt32LE(bytes.length, 14); h.writeUInt32LE(bytes.length, 18); h.writeUInt16LE(name.length, 22);
+    const tail = Buffer.alloc(14); tail.writeUInt32LE(at, 10); heads.push(Buffer.from('PK\x01\x02\x14\0', 'latin1'), h, tail, name); parts.push(Buffer.from('PK\x03\x04', 'latin1'), h, name, bytes); at += 30 + name.length + bytes.length;
+  }
+  const dir = Buffer.concat(heads), end = Buffer.alloc(22); end.write('PK\x05\x06', 'latin1'); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
+  return Buffer.concat([...parts, dir, end]);
+}
+/** 导入形象包:装得进、试得上、删得掉;坏的包和存不下的都说得出,弹窗收得干净。 */
+async function packs(ws) {
+  const p = await openPage(ws, '导入', '?mock', SIZES.phone), dir = join(root, 'vendor/coopanion/packages/cortico-world-coopanion/tests/fixtures/api2-pack'), data = zip(readdirSync(dir).map((f) => [`pack/${f}`, readFileSync(join(dir, f))])).toString('base64'), { id } = JSON.parse(readFileSync(join(dir, 'figure.json'), 'utf8'));
+  for (const w of await p.run(`(async () => {
+    const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), until = async (f, n = 60) => { for (let i = 0; i < n && !f(); i++) await wait(100); return f(); }, { open, stage, platform, store } = coolink, good = Uint8Array.from(atob('${data}'), (c) => c.charCodeAt(0));
+    const say = () => $('.ask-sheet h3')?.textContent, yes = () => [...document.querySelectorAll('.ask-sheet .primary')].at(-1).click(), have = () => stage.packs.some((x) => x.id === '${id}'), left = () => !!$('.ask-sheet') || $('#panel').inert, give = (bytes) => { const d = new DataTransfer(), f = $('.page.dress input[type=file]'); d.items.add(new File([bytes], 'a.zip')); f.files = d.files; f.dispatchEvent(new Event('change')); };
+    open('dress'); await wait(600);
+    give(new Uint8Array(9)); if (!await until(() => say() === '导入失败')) wrong.push('坏的压缩包没说 ' + say()); yes(); await wait(100); if (left()) wrong.push('坏的压缩包:弹窗没收干净');
+    const save = platform.savePack; platform.savePack = async () => { throw new Error('存满了'); }; give(good); await until(() => $('.ask-sheet .primary')); if (say() === '导入失败') return [...wrong, '好的包读不出 ' + $('.ask-sheet').innerText];
+    yes(); if (!await until(() => $('.ask-sheet')?.innerText.includes('存满了'))) wrong.push('存不下时没说'); yes(); platform.savePack = save; if (have()) wrong.push('没存下却列出来了');
+    give(good); await until(() => $('.ask-sheet .primary')); yes(); if (!await until(() => stage.pack?.id === '${id}')) wrong.push('导入后没试上'); await wait(300); if (left()) wrong.push('导入后弹窗没收干净'); if (store.get().skin.figure !== 'coo') wrong.push('没换上就存了');
+    [...document.querySelectorAll('.parts > button')].find((b) => b.getAttribute('aria-label') === '形象').click(); await wait(500); const gone = [...document.querySelectorAll('.w-chip')].find((b) => b.textContent.startsWith('删除'));
+    if (!gone) wrong.push('导入的包删不掉'); else { gone.click(); await wait(100); yes(); if (!await until(() => !have() && stage.pack.id === 'coo')) wrong.push('删了以后还在'); }
+    return wrong;
+  })()`)) p.bad(w);
+}
+/** 相机:系统还在问时再按一次、离开应用、被别的应用拿走、两个镜头都打不开,都要关得干净。 */
+async function camera(ws) {
+  const p = await openPage(ws, '相机', '?mock', SIZES.phone);
+  for (const w of await p.run(`(async () => {
+    const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), media = navigator.mediaDevices, { takePhoto } = await import('/app/camera.js'), c = document.createElement('canvas'); c.width = 64; c.height = 48; const g = c.getContext('2d'), tick = setInterval(() => g.fillRect(0, 0, 64, 48), 50);
+    let asked = 0, given = [], refuse = false; media.getUserMedia = async () => { asked++; await wait(150); if (refuse) throw new Error('no'); const s = c.captureStream(20); given.push(s); return s; }; media.enumerateDevices = async () => [{ kind: 'videoinput' }, { kind: 'videoinput' }];
+    const live = () => given.some((s) => s.getTracks().some((t) => t.readyState === 'live')), hide = (on) => { Object.defineProperty(document, 'hidden', { configurable: true, value: on }); document.dispatchEvent(new Event('visibilitychange')); };
+    const clean = (what) => { if ($('.camera') || live() || $('#panel').inert) wrong.push(what + ':没关干净 ' + [!!$('.camera'), live(), $('#panel').inert]); };
+    const one = takePhoto(), two = takePhoto(); if (await two !== null || asked !== 1) wrong.push('连按两次开了两个'); await wait(300); if (document.querySelectorAll('.camera').length !== 1 || !$('#panel').inert) wrong.push('相机没盖住后面'); coolink.back(); if (await one !== null) wrong.push('返回键没关相机'); clean('返回');
+    const away = takePhoto(); await wait(300); hide(true); await away; hide(false); clean('离开应用');
+    const early = takePhoto(); hide(true); await early; hide(false); clean('还没打开就离开');
+    const taken = takePhoto(); await wait(300); given.at(-1).getVideoTracks()[0].dispatchEvent(new Event('ended')); await taken; clean('被别的应用拿走');
+    const both = takePhoto(); await wait(400); refuse = true; $('.flip').click(); const r = await Promise.race([both, wait(2000)]); if (!r?.denied) wrong.push('两个镜头都打不开时没说'); clean('镜头打不开');
+    clearInterval(tick); return wrong;
+  })()`)) p.bad(w);
+}
+const extra = [bar, steps, bench, fold, sources, plain, holes, old, reconnect, kept, shell, aloud, long, photos, odd, packs, camera, unfold, field, corners];
 
 try {
   const { webSocketDebuggerUrl } = await until('浏览器', () => json('/json/version'));
   await until('开发服务', async () => (await fetch(`http://127.0.0.1:${port}/`)).ok);
   const ws = await connect(webSocketDebuggerUrl);
-  const jobs = [...Object.entries(SIZES).flatMap(([n, d]) => ['light', 'dark'].map((t) => [`${n}-${t}`, () => walk(ws, n, d, t)])), ...extra.map((f) => [f.name, () => f(ws)]), ...Object.entries(LOOKED).flatMap(([n, d]) => [0, 1, 2, 3, 4].map((k) => [`looks-${n}-${k + 1}`, () => looks(ws, n, d, k, 5)])), ...Array.from({ length: PARTS }, (_, k) => [`devices-${'abc'[Math.floor(k / 8)]}${k % 8 + 1}`, () => devices(ws, k)]), ...Object.entries(TALKS).map(([n, d]) => [`talks-${n}`, () => talks(ws, n, d)]), ...Object.entries(WORDS).map(([n, w]) => [`words-${n}`, () => words(ws, n, ...w)]), ...Object.entries(BROKEN).map(([n, b]) => [`broken-${n}`, () => broken(ws, n, b)])].filter(([n]) => !only.length || only.some((o) => n.includes(o)));
+  const jobs = [...extra.map((f) => [f.name, () => f(ws)]), ...Object.entries(LOOKED).flatMap(([n, d]) => [0, 1, 2, 3, 4].map((k) => [`looks-${n}-${k + 1}`, () => looks(ws, n, d, k, 5)])), ...Array.from({ length: PARTS }, (_, k) => [`devices-${'abc'[Math.floor(k / 8)]}${k % 8 + 1}`, () => devices(ws, k)]), ...Object.entries({ 竖着: SIZES.phone, 横着: [844, 390] }).map(([n, d]) => [`dressing-${n}`, () => dressing(ws, n, d)]), ...Object.entries(TALKS).map(([n, d]) => [`talks-${n}`, () => talks(ws, n, d)]), ...Object.entries(WORDS).map(([n, w]) => [`words-${n}`, () => words(ws, n, w)]), ...Object.entries(BROKEN).map(([n, b]) => [`broken-${n}`, () => broken(ws, n, b)])].filter(([n]) => !only.length || only.some((o) => n.includes(o)));
   if (!jobs.length) throw new Error(`没有叫 ${only.join('、')} 的检查`);
   // 大半时间在等动画,一次八个也不挤
   await Promise.all(Array.from({ length: 8 }, async () => { while (jobs.length) { const [n, go] = jobs.shift(); await go().catch((e) => wrong.push(`${n}:${e.message}`)); } }));

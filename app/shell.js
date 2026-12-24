@@ -1,6 +1,7 @@
 /**
  * The phone around the page (android/, Host.java): finding computers, hearing, notifications, staying connected, keeping
- * imported figures and the pairing. Null in a browser. The screens reach it through platform.js. The shell hands the page a message port, which the figures' sandboxes never see.
+ * imported figures and the pairing. Null in a browser. The screens reach it through platform.js. The shell hands the page a
+ * message port, which the figures' sandboxes never see.
  */
 const HOME = 'coolink.localhost';
 
@@ -42,7 +43,7 @@ export async function connectShell() {
     answers: () => ask('answers'),
     /** One line at a time: `words(text)` as they come, then `end(text, why)`, with no text when nothing was made out. */
     ears: {
-      start(on, lang) { heard.set('heard', (d) => (d.final ? on.end(d.text) : on.words(d.text))); heard.set('deaf', (d) => on.end('', d.why)); return ask('listen', { lang }); },
+      start(on) { heard.set('heard', (d) => (d.final ? on.end(d.text) : on.words(d.text))); heard.set('deaf', (d) => on.end('', d.why)); return ask('listen'); },
       enough: () => void ask('heardEnough'), drop: () => void ask('stopListening'),
     },
     bars: (dark) => void ask('bars', { dark }),
@@ -55,7 +56,6 @@ export async function connectShell() {
     openApp: () => void ask('openApp'),
     putAway: () => void ask('putAway'),
     stay: (on, name = '') => void ask('stay', { on, name }).catch(console.error),
-    openLink: (url) => void ask('open', { url }),
     async savePack(entry, files) {
       const { id } = entry;
       await pack('packBegin', { id });

@@ -50,7 +50,7 @@ The package is `dist/coolink.apk`, signed with your machine's Android debug key.
 
 Run `npm run dev` and open <http://127.0.0.1:4371/?mock> to see the interface in a browser with scripted answers. Without `?mock` it connects to a real computer.
 
-To work on the interface, use <http://127.0.0.1:4371/preview>: a phone that turns, folds and has a keyboard, with the model, the system's settings and scenes to pick beside it. The screen updates itself when a file in `app/` changes. `npm run check:ui` walks through the pages at seven window sizes and keeps screenshots in `dist/ui/`.
+To work on the interface, use <http://127.0.0.1:4371/preview>: a phone that turns, folds and has a keyboard, with the model, the system's settings and scenes to pick beside it. The screen updates itself when a file in `app/` changes. `npm run check:ui` walks through every state of the screens in 13 windows and keeps screenshots in `dist/ui/`.
 
 | Path | What is in it |
 |---|---|

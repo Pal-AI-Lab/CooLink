@@ -4,22 +4,22 @@
  * switches one flips while looking at it; each is in the settings too. They stay until something else is touched. What a
  * button did is shown by Coo and by the button's own icon.
  */
+import { button } from './dom.js';
 import { edges } from './edges.js';
+import { icons } from './icons.js';
 import { T as S } from './text.js';
 
 const GAP = 9;
 /** Three buttons, one over the other. */
 const TALL = 166;
 
-export function createButtons({ left, right, glow, stage, sfx, icons, store, change, floating, openApp, putAway }) {
+export function createButtons({ left, right, glow, stage, sfx, store, change, floating, openApp, putAway }) {
   let out = false, openedAt = 0, room = Infinity;
 
   function fill(box, list) {
     box.replaceChildren(...list.map(([icon, label, cls, go], i) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = `tool ${cls} ${out ? '' : 'pop'}`; b.style.setProperty('--i', i);
-      b.setAttribute('aria-label', label); b.innerHTML = `<span class="ic">${icon}</span>`;
-      b.addEventListener('click', () => { sfx.play('tick', 'ui'); go(); });
+      const b = button({ className: `tool ${cls} ${out ? '' : 'pop'}`, label, innerHTML: `<span class="ic">${icon}</span>` }, () => { sfx.play('tick', 'ui'); go(); });
+      b.style.setProperty('--i', i);
       return b;
     }));
     box.classList.remove('away'); box.hidden = false;

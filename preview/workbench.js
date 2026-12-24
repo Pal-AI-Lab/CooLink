@@ -19,7 +19,7 @@ const still = matchMedia('(prefers-reduced-motion:reduce)');
 /* ---------- 现在是哪台、怎么拿着 ---------- */
 const phones = gather(await fetch('/preview/devices').then((r) => r.json()).catch(() => []));
 let phone = phones.find((p) => p.id === keep.get('phone')) ?? phones[0], open = keep.get('open') === '1';
-let turn = Number(keep.get('turn')) || 0, nav = keep.get('nav') in NAV ? keep.get('nav') : 'gesture', text = Number(keep.get('text')) || 1, full = keep.get('full') === '1';
+let turn = [1, 3].find((t) => String(t) === keep.get('turn')) ?? 0, nav = keep.get('nav') in NAV ? keep.get('nav') : 'gesture', text = Number(keep.get('text')) || 1, full = keep.get('full') === '1';
 let typing = false, home = false, asleep = false, now, k = 1;
 const record = () => phone.screens[open ? phone.screens.length - 1 : 0], floating = () => !!doc()?.body?.classList.contains('floating');
 
@@ -81,16 +81,49 @@ function caption(d, s) {
   $('#name').textContent = `${/典型/.test(phone.brand) ? phone.name : phone.id}${d.screen ? ` ${d.screen}` : ''}`; $('#name').title = phone.id;
   $('#spec').textContent = `${round(s.w)}×${round(s.h)}，圆角 ${c.every((v) => v === c[0]) ? c[0] : c.join(' ')}，系统占上 ${t} 下 ${b}${l || r ? ` 左 ${l} 右 ${r}` : ''}。${s.source}，显示 ${round(k * 100)}%`;
 }
-/** 变之前记下样子,变完从那个样子动过来。手机转身,手机里的画面已经是新的。 */
-function change(set, { spin = 0, fold = false } = {}) {
-  const was = slot.getBoundingClientRect(); set(); draw();
-  const is = slot.getBoundingClientRect(); if (still.matches) return;
-  if (spin) slot.animate([{ transform: `rotate(${spin * 90}deg) scale(${(spin % 2 ? was.height : was.width) / is.width})` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.3,0,.1,1)' });
-  else if (fold) slot.animate([{ transform: `scale(${was.width / is.width},${was.height / is.height})` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3,0,.1,1)' });
+/**
+ * 转屏、合上展开时的过渡:浏览器拍下旧画面(View Transition),机身转过去,画面一直朝上,旧的淡出、新的淡入。
+ * 应用只换一次尺寸,和真机一样。机身、画面、折痕、挖孔各是一层,都绕手机的中心转;控件不参与。
+ */
+const moving = document.head.appendChild(make('style'));
+const EASE = [.35, 0, .15, 1];
+let latest = 0;
+function change(spin = 0) {
+  if (still.matches || !document.startViewTransition) { draw(); return; }
+  const mine = ++latest, root = document.documentElement, was = slot.getBoundingClientRect(), wasK = k;
+  root.classList.add('moving');
+  const shift = document.startViewTransition(() => { draw(); moving.textContent = moves(was, wasK, spin); });
+  shift.ready.catch(() => {}); // 又转了一次,前一次就不演了
+  shift.finished.finally(() => { if (mine === latest) { root.classList.remove('moving'); moving.textContent = ''; } });
 }
-function rotate(to) { if (to === turn) return; let by = (to - turn + 4) % 4; if (by === 3) by = -1; change(() => { turn = to; keep.set('turn', to); }, { spin: by }); }
-function fold() { change(() => { open = !open; keep.set('open', open ? '1' : ''); }, { fold: true }); }
-function take(p) { if (p === phone) return; change(() => { phone = p; keep.set('phone', p.id); }); }
+function moves(was, wasK, spin) {
+  const is = slot.getBoundingClientRect(), a = area.getBoundingClientRect(), cx = is.left + is.width / 2, cy = is.top + is.height / 2, d = doc(), oldW = was.width - RIM * 2 * wasK, oldH = was.height - RIM * 2 * wasK;
+  // 转之前的机身,放在新的朝向里看有多宽多高
+  const [w0, h0] = spin % 2 ? [was.height, was.width] : [was.width, was.height], round = now.corner.map((c) => `${c * k}px`).join(' ');
+  const box = (w, h) => `left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px`;
+  const layer = (name, rim) => `@keyframes ${name}{from{${box(w0 - rim * wasK, h0 - rim * wasK)};rotate:${spin * 90}deg}to{${box(is.width - rim * k, is.height - rim * k)};rotate:0deg}}`;
+  const hole = $('#hole').getBoundingClientRect(), size = (w, h) => `width:${w}px;height:${h}px`;
+  // 斜着的手机比正着的占地方:放不下的那几步缩小一点。时间和进度按 EASE 那条曲线对上
+  const [x1, y1, x2, y2] = EASE, along = (p, q, u) => 3 * p * u * (1 - u) ** 2 + 3 * q * u * u * (1 - u) + u ** 3, mix = (from, to, p) => from + (to - from) * p;
+  const fits = Array.from({ length: 21 }, (_, i) => {
+    const p = along(y1, y2, i / 20), t = Math.abs(spin) * (1 - p) * Math.PI / 2, w = mix(w0, is.width, p), h = mix(h0, is.height, p), sin = Math.abs(Math.sin(t)), cos = Math.abs(Math.cos(t));
+    return `${along(x1, x2, i / 20) * 100}%{scale:${full ? 1 : Math.min(1, (a.width - 20) / (w * cos + h * sin), (a.height - 20) / (w * sin + h * cos))}}`;
+  }).join('');
+  const wall = d?.body && getComputedStyle(d.documentElement).getPropertyValue('--view').trim();
+  return `::view-transition{--ease:cubic-bezier(${EASE}); transform-origin:${cx}px ${cy}px${full ? `; clip-path:inset(${a.top}px ${innerWidth - a.right}px ${innerHeight - a.bottom}px ${a.left}px)` : ''}}
+@keyframes fits{${fits}}
+${layer('body', 0)}${layer('glass', RIM * 2)}
+@keyframes upright{from{rotate:${spin * -90}deg}}
+@keyframes hole{from{rotate:${spin * 90}deg;scale:${spin ? w0 / is.width : 1};opacity:${spin ? 1 : 0}}}
+@keyframes was{to{scale:${k / wasK}}} @keyframes is{from{scale:${wasK / k}}}
+::view-transition-group(page), ::view-transition-group(creases){border-radius:${round}}
+::view-transition-group(page){background:${asleep ? '#000' : home ? '#748CAB' : wall || '#fff'}}
+::view-transition-old(page){${size(oldW, oldH)}} ::view-transition-new(page){${size(now.w * k, now.h * k)}}
+${spin ? '' : '::view-transition-new(creases){animation:in .46s both}\n'}::view-transition-group(hole){left:${hole.left}px;top:${hole.top}px;${size(hole.width, hole.height)};transform-origin:${cx - hole.left}px ${cy - hole.top}px}`;
+}
+function rotate(to) { if (to === turn) return; const by = ((to - turn + 6) % 4) - 2; turn = to; keep.set('turn', to); change(by); }
+function fold() { open = !open; keep.set('open', open ? '1' : ''); change(); }
+function take(p) { if (p === phone) return; phone = p; keep.set('phone', p.id); draw(); }
 
 /* ---------- 键盘 ---------- */
 const WRITES = 'textarea:not([readonly]), input:not([readonly]):not([type="file"]):not([type="checkbox"]):not([type="range"])';
@@ -181,14 +214,15 @@ document.body.classList.toggle('alone', keep.get('alone') === '1');
 
 /* ---------- 系统 ---------- */
 const PICKS = [
-  ['拿法', { 0: '竖', 1: '左横', 3: '右横', 2: '倒' }, () => turn, (v) => rotate(Number(v))],
+  // 手机倒过来拿,系统还是按竖着显示,所以没有「倒」
+  ['拿法', { 0: '竖', 1: '左横', 3: '右横' }, () => turn, (v) => rotate(Number(v))],
   ['导航', NAV, () => nav, (v) => { nav = v; keep.set('nav', v); draw(); }],
   ['外观', { light: '日间', dark: '夜间' }, () => app()?.store.get().theme, (v) => app()?.apply({ theme: v })],
   ['系统字号', { .85: '85%', 1: '100%', 1.3: '130%', 2: '200%' }, () => text, (v) => { text = Number(v); keep.set('text', v); app()?.sizeText(text); }],
 ].map(([name, list, value, go]) => {
   const row = make('div', { className: 'pick', innerHTML: `<span>${name}</span><div role="group" aria-label="${name}"></div>` });
-  // 键名像整数的会被排到前面,拿法的次序另写
-  const order = name === '拿法' ? ['0', '1', '3', '2'] : name === '系统字号' ? ['0.85', '1', '1.3', '2'] : Object.keys(list);
+  // 键名像整数的会被排到前面,字号的次序另写
+  const order = name === '系统字号' ? ['0.85', '1', '1.3', '2'] : Object.keys(list);
   for (const v of order) { const b = make('button', { type: 'button', textContent: list[v] }); b.dataset.v = v; b.addEventListener('click', () => { go(v); mark(); }); row.lastChild.append(b); }
   $('#system').append(row);
   return () => { for (const b of row.lastChild.children) b.setAttribute('aria-pressed', String(b.dataset.v === String(value()))); };

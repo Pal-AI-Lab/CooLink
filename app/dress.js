@@ -1,137 +1,199 @@
 /**
- * The dressing page: what Coopanion's has, with the live body as its preview, since Coo stands on the page's edge and
- * puts each pick on at once. A figure pack comes in as a zip, checked by Coopanion's own reader (/pet/packs.js).
+ * The dressing page, after Coopanion's (Coopanion#995) on a screen a hand wide. Coo itself is the figure on the stage: it
+ * stands on a podium over the page, or beside it in a wide window, and shows the look being put together (draft.js); it
+ * wears that look for good, and the bot hears of it, once 「换上装扮」 is pressed. Leaving the page takes it off again and
+ * keeps the draft for as long as the app runs.
+ *
+ * Two dials (dial.js): one turns through the parts, the other through what there is for the part in its middle, tried on
+ * as it comes past. A piece with colours of its own has a third, small one.
  */
-import { HEADS, GLASSES, NECKS, PALETTES, SIDES, mini, normalizeSkin, wear } from '/web/coo/coo.js';
-import { redraw } from './focus.js';
-import { createSections } from './sections.js';
-import { head } from './settings.js';
-import { esc } from './talk.js';
+import { ACC_COLORS, LINKED, NO_BODY, PALETTES, ROLES, SLOTS, mini, normalizeSkin } from '/web/coo/coo.js';
+import { createDial } from './dial.js';
+import { button, esc, head, make } from './dom.js';
+import { NOTHING, createDraft, picksOf, randomSkin, sameLook, slotsOf } from './draft.js';
+import { icons } from './icons.js';
+import { importPack } from './packs.js';
+import { sheet } from './sheet.js';
 import { T as S } from './text.js';
 
 const CROP = { palette: '18 18 220 220', head: '18 -72 220 220', side: '-52 -4 220 220', glasses: '28 7 220 220', neck: '32 84 220 220' };
-const LISTS = { head: HEADS, side: SIDES, glasses: GLASSES, neck: NECKS };
+const BARE = { head: NOTHING, side: NOTHING, glasses: NOTHING, neck: NOTHING };
+/** The sizes on the scale, in percent. */
+const SIZES = Array.from({ length: 21 }, (_, i) => 60 + i * 5);
+/** What comes past the middle of a dial is put on once it stays there this long: a quick turn does not flash them all. */
+const TRY_MS = 110;
 const nameOf = (n) => S.of(n) ?? '';
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export function createDress({ stage, icons, store, close, wearSkin, sheet, savePack, removePack }) {
-  const el = document.createElement('div');
-  el.className = 'page dress-sheet'; el.dataset.page = 'dress';
-  el.innerHTML = `<div class="p-bar"><div class="tabs" role="tablist"></div></div><div class="p-body scroll"></div>
-    <input type="file" accept=".zip,application/zip" hidden>`;
-  el.prepend(head(S.nav.dress, icons, close, `<button class="p-act" type="button" data-save aria-label="${S.save}">${icons.star}</button>`));
-  const sections = createSections(el.querySelector('.tabs'), el.querySelector('.p-body')), file = el.querySelector('input');
-  const skin = () => store.get().skin;
+/** `tryOn(skin)`: Coo shows it without wearing it, null for what it wears. `worn()`: a look was put on for good. */
+export function createDress({ stage, tools, store, sfx, buzz, close, tryOn, wearSkin, worn, platform }) {
+  const el = make('div', { className: 'page dress', innerHTML: `<div class="w-body scroll"><div class="w-more"></div></div>
+    <div class="w-acts"><button class="d-pill" type="button" data-revert>${S.revert}</button><button class="d-pill primary" type="button" data-wear></button></div>
+    <input type="file" accept=".zip,application/zip" hidden>` });
+  const star = button({ className: 'p-act', innerHTML: icons.star }, save);
+  star.dataset.save = '';
+  el.dataset.page = 'dress'; el.prepend(head(S.nav.dress, close, star));
+  const $ = (s) => el.querySelector(s), file = $('input'), more = $('.w-more'), go = $('[data-wear]'), revert = $('[data-revert]');
 
-  const card = ({ html, label, on, cls = '', pick }) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = `opt ${cls}`; b.setAttribute('aria-pressed', String(!!on));
-    b.innerHTML = `${html}<span></span>`; b.lastChild.textContent = label;
-    b.addEventListener('click', () => { pick(); if (!cls.includes('import')) draw(); });
-    return b;
-  };
-  const grid = (cards, wide) => { const n = document.createElement('div'); n.className = `grid ${wide ? 'wide' : ''}`; n.append(...cards); return n; };
-  const thumb = (src) => `<img src="${esc(src)}" alt="" loading="lazy" draggable="false">`;
-  const cooSvg = (crop, s) => { const p = PALETTES.find((x) => x.id === s.palette) ?? PALETTES[0]; return `<svg viewBox="${crop}" aria-hidden="true" style="--sl-ink:${p.l[0]};--sl-eye:${p.l[1]};--sd-ink:${p.d[0]};--sd-eye:${p.d[1]}">${mini('neutral', s)}</svg>`; };
-  const faceOf = (s) => (s.figure === 'coo' ? cooSvg(CROP.palette, normalizeSkin(s)) : thumb(lookThumb(s)));
+  /* ---------- the look ---------- */
+  const wearing = () => { const { skin, scale } = store.get(); return { skin, scale }; };
+  const draft = createDraft(wearing(), () => { show(); paint(); });
+  const skin = () => draft.now.skin, pack = (s = skin()) => stage.packs.find((p) => p.id === s.figure) ?? stage.packs[0];
+  /** The page is open, and so Coo shows the draft. */
+  let on = false, tried = 0;
+  function show() {
+    if (!on) return;
+    stage.setSize(draft.now.scale);
+    clearTimeout(tried);
+    tried = setTimeout(() => tryOn(skin()), TRY_MS);
+  }
+  function wear() {
+    const { skin: s, scale } = draft.now;
+    clearTimeout(tried);
+    store.set({ scale }); wearSkin(s);
+    draft.wore({ skin: s, scale }); worn();
+    sfx.play('sparkle', 'ui'); buzz(12); stage.do('happy');
+    paint();
+  }
 
-  const draw = () => redraw(el, paint);
-  function paint() {
-    const s = skin(), pack = stage.packs.find((p) => p.id === s.figure), looks = store.get().looks;
-    el.querySelector('[data-save]').setAttribute('aria-pressed', String(looks.some((l) => same(l.skin, s))));
-    const figures = [
-      ...stage.packs.map((p) => card({ html: p.id === 'coo' ? cooSvg(CROP.palette, normalizeSkin(s)) : thumb(p.base + p.thumb), cls: 'swatch', label: nameOf(p.name), on: p.id === s.figure, pick: () => wearSkin({ ...s, figure: p.id, scheme: store.get().schemes[p.id] ?? firstScheme(p) }) })),
-      card({ html: '<svg viewBox="0 0 52 52" aria-hidden="true"><path d="M26 15v22M15 26h22"/></svg>', cls: 'import', label: S.import, pick: () => file.click() }),
+  /* ---------- pictures ---------- */
+  const thumb = (src) => `<img src="${esc(src)}" alt="" draggable="false">`;
+  const coo = (crop, s) => { const p = PALETTES.find((x) => x.id === s.palette) ?? PALETTES[0]; return `<svg class="coo-pic" viewBox="${crop}" aria-hidden="true" style="--sl-ink:${p.l[0]};--sl-eye:${p.l[1]};--sd-ink:${p.d[0]};--sd-eye:${p.d[1]}">${mini('neutral', s)}</svg>`; };
+  function faceOf(s) {
+    if (s.figure === 'coo') return coo(CROP.palette, normalizeSkin(s));
+    const p = stage.packs.find((x) => x.id === s.figure), a = p?.axes[0];
+    return p ? thumb(p.base + (a?.options.find((o) => o.id === picksOf(p, s.scheme)[a.id])?.thumb ?? p.thumb)) : icons.shirt;
+  }
+  /** What option `o` of a part looks like, for Coo on what else it has on; a word where a pack shows nothing for it. */
+  function pictureOf(slot, o) {
+    if (pack().id === 'coo') { const s = slot.pick(o.id); return coo(CROP[slot.id] ?? CROP.palette, slot.id === 'palette' ? { ...s, ...BARE } : s); }
+    return o.thumb ? thumb(pack().base + o.thumb) : o.accent ? `<i class="dot-pick" style="background:${esc(o.accent)}"></i>` : `<b>${esc(nameOf(o.name))}</b>`;
+  }
+
+  /* ---------- the parts: each { key, name, pic, items, at, pick(i) } ---------- */
+  /** A look not among the favourites keeps its place on their dial while that is turned. */
+  let loose = null;
+  const looks = () => store.get().looks, saved = () => looks().findIndex((l) => sameLook(l.skin, skin()));
+  function parts() {
+    const p = pack(), s = skin(), all = looks(), known = saved();
+    if (known < 0) loose = s;
+    const rows = [...(loose ? [{ name: S.unsaved, skin: loose, cls: 'loose' }] : []), ...all];
+    return [
+      { key: 'size', name: S.size, pic: `<b>${Math.round(draft.now.scale * 100)}</b>`, ruler: true, items: SIZES.map((n) => ({ key: n, value: n, label: `${n}%`, name: n % 20 ? '' : String(n), html: '', cls: n % 20 ? '' : 'big' })), at: SIZES.reduce((b, n, i) => (Math.abs(n - draft.now.scale * 100) < Math.abs(SIZES[b] - draft.now.scale * 100) ? i : b), 0), pick: (i) => ({ scale: SIZES[i] / 100 }) },
+      { key: 'saved', name: S.saved, pic: icons.star, items: rows.map((l, i) => ({ key: `${i} ${l.name}`, label: l.name, name: l.name.split(' · ').at(-1), html: faceOf(l.skin), cls: l.cls })), at: known < 0 ? 0 : known + (loose ? 1 : 0), pick: (i) => ({ skin: rows[i].skin }) },
+      { key: 'figure', name: S.figure, pic: faceOf(s), items: stage.packs.map((x) => ({ key: x.id, label: nameOf(x.name), html: x.id === 'coo' ? coo(CROP.palette, normalizeSkin(s)) : thumb(x.base + x.thumb) })), at: stage.packs.indexOf(p), pick: (i) => ({ skin: figure(stage.packs[i]) }) },
+      ...slotsOf(p, s).filter((a) => a.options.length > 1).map((a) => {
+        const picked = a.options.find((o) => o.id === a.picked) ?? a.options[0];
+        return { key: a.id, name: p.id === 'coo' && S[a.id] || nameOf(a.name), pic: pictureOf(a, picked), items: a.options.map((o) => ({ key: o.id, label: nameOf(o.name) || o.id, html: pictureOf(a, o), cls: !o.thumb && !o.accent && p.id !== 'coo' ? 'word' : '' })), at: a.options.indexOf(picked), pick: (i) => ({ skin: a.pick(a.options[i].id) }) };
+      }),
     ];
-    const size = document.createElement('label');
-    size.className = 'slide';
-    size.innerHTML = `<input type="range" aria-label="${S.size}" min="60" max="160" step="5" value="${Math.round(store.get().scale * 100)}"><output></output>`;
-    const range = size.firstChild, fill = () => { size.lastChild.textContent = `${range.value}%`; range.style.setProperty('--at', `${range.value - 60}%`); };
-    range.addEventListener('input', () => { fill(); store.set({ scale: range.value / 100 }); stage.setSize(range.value / 100); });
-    fill();
-    sections.draw([
-      ...(looks.length ? [{ name: S.saved, nodes: [grid(looks.map((l) => card({ html: faceOf(l.skin), cls: 'swatch', label: l.name, on: same(l.skin, s), pick: () => wearSkin(l.skin) })))] }] : []),
-      { name: S.figure, nodes: [grid(figures), ...(pack?.removable ? [gone(pack)] : [])] },
-      { name: S.size, nodes: [size] },
-      ...(!pack || pack.id === 'coo' ? cooAxes(normalizeSkin(s)) : packAxes(pack, s)),
-    ]);
+  }
+  /** Another figure in the look it last had. */
+  const figure = (p) => ({ ...skin(), figure: p.id, ...(p.id !== 'coo' && { scheme: store.get().schemes[p.id] ?? firstScheme(p) }) });
+  const firstScheme = (p) => p.presets[0]?.id ?? p.axes.map((a) => a.options[0].id).join('-');
+
+  /* ---------- the dials ---------- */
+  let part = 'saved', list = [], turn = 0, channel = 'main';
+  const here = () => list.find((x) => x.key === part) ?? list[1];
+  const click = () => { sfx.play('tick', 'ui'); buzz(4); };
+  const pick = (i) => { click(); draft.edit(here().pick(i), `${part} ${turn}`); };
+  const rest = () => { turn++; };
+  const ways = createDial({ label: S.parts, cls: 'parts', onTurn: (i) => { click(); part = list[i].key; if (part === 'saved' && saved() >= 0) loose = null; channel = 'main'; paint(); }, onRest: rest });
+  const tiles = createDial({ label: '', cls: 'picks', onTurn: pick, onRest: rest });
+  const scale = createDial({ label: S.size, cls: 'ruler', ruler: true, onTurn: pick, onRest: rest });
+  const dots = createDial({ label: S.colour, cls: 'dots', onTurn: (i) => { click(); draft.edit({ skin: dye(colours()[i].id) }, `dye ${turn}`); }, onRest: rest });
+  const read = make('output'), sizes = make('div', { className: 'w-scale' }, read, scale.el);
+  $('.w-body').append(tiles.el, sizes, ways.el);
+
+  /* the colours of the piece worn on a part of Coo's */
+  const piece = () => (pack().id === 'coo' && SLOTS.includes(part) ? normalizeSkin(skin())[part] : null);
+  const colours = () => [...LINKED.filter((l) => !(l.id === 'body' && NO_BODY[part])), ...ACC_COLORS];
+  const dye = (id) => { const s = normalizeSkin(skin()); return { ...s, colors: { ...s.colors, [part]: { ...s.colors[part], [channel]: id } } }; };
+  function paintMore() {
+    const id = piece(), p = pack();
+    if (id) {
+      more.classList.remove('pills');
+      const roles = ROLES[id] ?? [];
+      if (roles.length && !roles.includes(channel)) channel = roles[0];
+      const all = colours(), name = channel === 'main' ? S.mainColour : S.accentColour;
+      if (!dots.el.isConnected) more.replaceChildren(button({ className: 'w-chip' }, () => { click(); channel = channel === 'main' ? 'acc' : 'main'; paint(); }), dots.el);
+      const chip = more.firstChild;
+      chip.textContent = roles.length ? name : S.colour; chip.disabled = roles.length < 2; chip.classList.toggle('two', roles.length > 1);
+      if (roles.length > 1) chip.setAttribute('aria-label', S.otherColour(name)); else chip.removeAttribute('aria-label');
+      dots.el.inert = !roles.length; more.classList.toggle('idle', !roles.length);
+      dots.set(all.map((c) => ({ key: c.id, label: S.colours[c.id], name: '', html: '', cls: c.l ? '' : `linked ${c.id}`, vars: c.l ? { '--dl': c.l, '--dd': c.d } : {} })), Math.max(0, all.findIndex((c) => c.id === normalizeSkin(skin()).colors[part][channel])));
+    } else {
+      more.classList.remove('idle'); more.classList.add('pills');
+      const pill = (textContent, press) => button({ className: 'w-chip', textContent }, press);
+      more.replaceChildren(...(part === 'figure' ? [pill(S.importPack, () => file.click()), ...(p?.removable ? [pill(S.removePack(nameOf(p.name)), () => gone(p))] : [])] : []));
+    }
+    more.hidden = !more.children.length;
+  }
+
+  function paint() {
+    if (!stage.packs.length) return;
+    list = parts();
+    const it = here(), ruler = !!it.ruler, starred = saved() >= 0;
+    part = it.key;
+    ways.set(list.map((x) => ({ key: x.key, label: x.name, html: x.pic })), list.indexOf(it));
+    tiles.el.hidden = ruler; sizes.hidden = !ruler;
+    const dial = ruler ? scale : tiles;
+    dial.el.setAttribute('aria-label', it.name); dial.set(it.items, it.at);
+    if (ruler) read.textContent = it.items[it.at].label;
+    paintMore();
+    star.setAttribute('aria-pressed', String(starred)); star.setAttribute('aria-label', starred ? S.unsave(looks()[saved()].name) : S.save);
+    go.disabled = revert.disabled = !draft.dirty; go.textContent = draft.dirty ? S.wear : S.wearingIt;
+    undo.disabled = !draft.canUndo; redo.disabled = !draft.canRedo; random.disabled = !pack()?.axes.some((a) => a.options.length > 1);
+  }
+
+  /* ---------- the buttons ---------- */
+  const tool = (innerHTML, label, press) => { const b = button({ innerHTML, label }, () => { click(); press(); }); tools.append(b); return b; };
+  const undo = tool(icons.undo, S.undo, () => draft.undo()), redo = tool(icons.redo, S.redo, () => draft.redo());
+  const random = tool(icons.shuffle, S.random, () => { draft.edit({ skin: randomSkin(pack(), skin()) }); stage.cue('cheer'); });
+  revert.addEventListener('click', () => { click(); draft.revert(); });
+  go.addEventListener('click', wear);
+  function save() {
+    const i = saved(), all = looks(), p = pack(), first = slotsOf(p, skin())[0], base = [nameOf(p.name), nameOf(first?.options.find((o) => o.id === first.picked)?.name)].filter(Boolean).join(' · ');
+    let name = base;
+    for (let n = 2; all.some((l) => l.name === name); n++) name = `${base} ${n}`;
+    store.set({ looks: i >= 0 ? all.filter((_, n) => n !== i) : [...all, { name, skin: skin() }] });
+    if (i < 0) { loose = null; stage.do('happy'); }
+    click(); paint();
   }
   /** An imported figure can go again. */
-  function gone(pack) {
-    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'd-pill gone', textContent: S.removePack(nameOf(pack.name)) });
-    b.addEventListener('click', () => sheet({ title: S.removePack(nameOf(pack.name)), text: S.removePackText, ok: S.removeGo, async go() {
-      store.set({ looks: store.get().looks.filter((l) => l.skin.figure !== pack.id) });
-      wearSkin({ ...skin(), figure: 'coo' }); await removePack(pack.id); await stage.listPacks(); draw();
-    } }));
-    return b;
+  function gone(p) {
+    sheet({ title: S.removePack(nameOf(p.name)), text: S.removePackText, ok: S.removeGo, async go() {
+      store.set({ looks: looks().filter((l) => l.skin.figure !== p.id) });
+      const { skin: s, scale } = wearing(), next = s.figure === p.id ? { ...s, figure: 'coo' } : s;
+      if (next !== s) wearSkin(next); else tryOn(null);
+      loose = null; draft.wore({ skin: next, scale }, true);
+      try { await platform.removePack(p.id); await stage.listPacks(); } catch (err) { console.warn(err); sheet({ title: S.removeFailed, text: String(err?.message ?? err) }); }
+      paint();
+    } });
   }
-  const firstScheme = (p) => p.presets[0]?.id ?? p.axes.map((a) => a.options[0].id).join('-');
-  function cooAxes(c) {
-    const axes = stage.packs.find((p) => p.id === 'coo').axes, bare = { ...c, head: 'none', side: 'none', glasses: 'none', neck: 'none' };
-    const label = (axis, id) => nameOf(axes.find((a) => a.id === axis)?.options.find((o) => o.id === id)?.name) || id;
-    return [
-      { name: S.palette, nodes: [grid(PALETTES.map((p) => card({ html: cooSvg(CROP.palette, { ...bare, palette: p.id }), cls: 'swatch', label: label('palette', p.id), on: p.id === c.palette, pick: () => wearSkin({ ...c, palette: p.id }) })))] },
-      ...['head', 'side', 'glasses', 'neck'].map((slot) => ({ name: S[slot], nodes: [grid(LISTS[slot].map((id) => card({ html: cooSvg(CROP[slot], wear(bare, slot, id)), cls: 'swatch', label: label(slot, id), on: id === c[slot], pick: () => wearSkin(wear(c, slot, id)) })))] })),
-    ];
-  }
-  function packAxes(pack, s) {
-    const picks = picksOf(pack, s.scheme);
-    return pack.axes.flatMap((a, i) => (a.options.length < 2 ? [] : [{
-      name: nameOf(a.name),
-      nodes: [grid(a.options.map((o) => card({ html: o.thumb ? thumb(pack.base + o.thumb) : o.accent ? `<i class="dot-pick" style="background:${esc(o.accent)}"></i>` : '', label: nameOf(o.name), on: picks[i] === o.id, pick: () => wearSkin({ ...s, scheme: picks.map((p, j) => (j === i ? o.id : p)).join('-') }) })), !a.options.some((o) => o.thumb))],
-    }]));
-  }
-  const picksOf = (pack, scheme) => { const preset = pack.presets.find((p) => p.id === scheme), parts = String(scheme ?? '').split('-'); return pack.axes.map((a, i) => (preset ? preset.pick[a.id] : a.options.some((o) => o.id === parts[i]) ? parts[i] : a.options[0].id)); };
-  function lookThumb(s) { const p = stage.packs.find((x) => x.id === s.figure); if (!p) return ''; const picks = picksOf(p, s.scheme); return p.base + (p.axes[0]?.options.find((o) => o.id === picks[0])?.thumb ?? p.thumb); }
 
-  el.querySelector('[data-save]').addEventListener('click', () => {
-    const s = skin(), looks = store.get().looks;
-    if (looks.some((l) => same(l.skin, s))) return;
-    store.set({ looks: [...looks, { name: `${nameOf(stage.packs.find((p) => p.id === s.figure)?.name)} ${looks.length + 1}`, skin: s }] });
-    stage.do('happy'); draw();
-  });
-
-  /* ---------- importing a pack ---------- */
-  file.addEventListener('change', async () => {
+  file.addEventListener('change', () => {
     const f = file.files[0];
     file.value = '';
-    if (!f) return;
-    if (!savePack) { sheet({ title: S.importTitle, text: S.importPreview }); return; }
-    const busy = sheet({ title: S.importReading, plain: true });
-    try {
-      const { filesFromZip, readManifest, files, PACK_DEPTH, MANIFEST_FILE } = await import('/pet/packs.js');
-      const all = filesFromZip(new Uint8Array(await f.arrayBuffer()));
-      if (typeof all === 'string') throw new Error(all);
-      const roots = [...new Set(all.filter((x) => x.path.split('/').pop() === MANIFEST_FILE && x.path.split('/').length <= PACK_DEPTH + 1).map((x) => x.path.slice(0, -MANIFEST_FILE.length)))].filter((r, _, a) => !a.some((o) => o !== r && r.startsWith(o)));
-      busy();
-      if (!roots.length) { sheet({ title: S.importNone, text: S.importNoneText(PACK_DEPTH) }); return; }
-      for (const root of roots) {
-        const own = all.filter((x) => x.path.startsWith(root)).map((x) => [x.path.slice(root.length), x.bytes]);
-        for (const [p, b] of own) files.set(`/in/${p}`, b);
-        const skipped = [], m = readManifest('/in', false, skipped);
-        for (const [p] of own) files.delete(`/in/${p}`);
-        if (typeof m === 'string') { sheet({ title: S.importFailed, text: m }); continue; }
-        const had = stage.packs.find((p) => p.id === m.id);
-        const url = m.thumb ? URL.createObjectURL(new Blob([own.find(([p]) => p === m.thumb)?.[1] ?? new Uint8Array()])) : null;
-        sheet({
-          title: nameOf(m.name), picture: url, text: [`${S.version} ${m.version}${m.author ? ` · ${m.author}` : ''}`, S.importWhat(m.axes.length, m.vocab.length, Object.keys(m.sounds).length), skipped.length && S.importSkipped(skipped.length), had && S.importExists(m.version)].filter(Boolean).join('\n'),
-          ok: had ? S.importReplace : S.importGo,
-          go: async () => {
-            await savePack(m, own);
-            await stage.listPacks();
-            wearSkin({ ...skin(), figure: m.id, scheme: firstScheme(stage.packs.find((x) => x.id === m.id)) });
-            draw();
-          },
-        });
-      }
-    } catch (err) { busy(); sheet({ title: S.importFailed, text: String(err?.message ?? err) }); }
+    if (f) void importPack(f, { platform, have: (id) => stage.packs.some((p) => p.id === id), async added(id) {
+      await stage.listPacks();
+      draft.edit({ skin: { ...skin(), figure: id, scheme: firstScheme(stage.packs.find((x) => x.id === id)) } });
+      paint();
+    } });
   });
-  /** What is picked of the figure's axes, as the bot reads it. */
+  /** What is picked of the axes of the figure Coo wears, as the bot reads it. */
   function picked() {
-    const s = skin(), pack = stage.packs.find((p) => p.id === s.figure);
-    if (!pack) return [];
-    const c = normalizeSkin(s), picks = pack.id === 'coo' ? pack.axes.map((a) => c[a.id]) : picksOf(pack, s.scheme);
-    return pack.axes.flatMap((a, i) => { const o = a.options.find((x) => x.id === picks[i]); return o && o.id !== 'none' ? [`${nameOf(a.name)}:${nameOf(o.name)}`] : []; });
+    const { skin: s } = wearing(), p = stage.packs.find((x) => x.id === s.figure);
+    return p ? slotsOf(p, s).flatMap((a) => { const o = a.options.find((x) => x.id === a.picked); return o && o.id !== NOTHING ? [`${nameOf(a.name)}:${nameOf(o.name)}`] : []; }) : [];
   }
-  return { el, draw, picked, face: () => faceOf(skin()) };
+  return {
+    el, picked, face: () => faceOf(wearing().skin),
+    /** How high the page is with everything in it. */
+    get height() { return [...el.children, ...$('.w-body').children].reduce((n, x) => n + (x.matches('.w-body') || getComputedStyle(x).position === 'absolute' ? 0 : x.offsetHeight), 0); },
+    /** The page is opened, at the favourites unless a look is half done, or drawn anew in another window: Coo shows the draft. */
+    enter() { draft.wore(wearing()); if (!on) { turn++; if (!draft.dirty) part = 'saved'; } on = true; paint(); if (draft.dirty) show(); },
+    /** Left: Coo is back in what it wears. */
+    leave() { if (!on) return; on = false; clearTimeout(tried); if (draft.dirty) tryOn(null); stage.setSize(store.get().scale); },
+    /** The figure tried on does not run: what Coo wears is back. */
+    refused() { draft.wore(wearing(), true); tryOn(null); paint(); },
+  };
 }

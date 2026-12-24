@@ -8,8 +8,9 @@
  * `lives` is 'computer' or 'phone'. On the phone there is nothing to find, pair with or lose, and no screens for it.
  *
  * Both kinds: `state` {phase: 'offline' | 'connecting' | 'connected', computer}, `paired` (set up and ready to start),
- * `start`, `send`, `answer`, `touch`, `figure`, `presence`, `pause`, `paused`, `change`, `refresh`, `history`, `news`.
- * Events, by `on(type, fn)`: `state`, `say`, `ask`, `act`, `status`, `activity`, `settings`, `paused`, `problem`.
+ * `start`, `send`, `answer`, `touch`, `figure`, `presence`, `pause`, `change`, `refresh`, `history`, `news`.
+ * Events, by `on(type, fn)`: `state`, `say`, `ask`, `act`, `status`, `doing` (the steps so far), `activity` (those steps,
+ * over), `settings`, `paused`, `problem`.
  * With a computer also: `canScan`, `scan`, `look`, `pair`, `pairBy`, `connect`, `disconnect`; events `pair`, `unpaired`.
  */
 import { openPairing } from './keep.js';

@@ -7,29 +7,28 @@
  * scrolls up to them. So a long conversation opens as fast as a short one.
  */
 import { linked } from '/web/ui.js';
-import { esc } from './talk.js';
+import { clock, day, esc, make } from './dom.js';
+import { icons } from './icons.js';
+import { foldRuns, isOpen, liveRow, stepsRow } from './steps.js';
 import { T as S } from './text.js';
 
-const DAY = 86_400_000;
 /** Lines this far apart get the time between them. */
 const GAP = 20 * 60_000;
 /** Drawn at a time; this many more than that at the end, and the oldest drawn are let go of; and how near the top the next are fetched. */
 const SOME = 60, MOST = 240, NEAR = 600;
-const two = (n) => String(n).padStart(2, '0');
-function when(ts) {
-  const d = new Date(ts), t = `${two(d.getHours())}:${two(d.getMinutes())}`, days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(ts).setHours(0, 0, 0, 0)) / DAY);
-  return `${days === 0 ? S.today : days === 1 ? S.yesterday : S.monthDay(d.getMonth() + 1, d.getDate())} ${t}`;
-}
-const node = (cls, html) => { const n = document.createElement('div'); n.className = cls; n.innerHTML = html; return n; };
+const when = (ts) => `${day(ts) || S.today} ${clock(ts)}`;
+const node = (className, innerHTML) => make('div', { className, innerHTML });
 
 /** `onLast(m)`: a line came; null when there are none. */
-export function createChat({ icons, onLast }) {
-  const el = document.createElement('div');
-  el.className = 'page chat'; el.dataset.page = 'chat';
-  el.innerHTML = `<h2 class="unseen">${S.nav.chat}</h2><div class="chat-list scroll"></div><button class="to-bottom" type="button" hidden>${S.toBottom}</button>`;
+export function createChat({ onLast }) {
+  const el = node('page chat', `<h2 class="unseen">${S.nav.chat}</h2><div class="chat-list scroll"></div><button class="to-bottom" type="button" hidden>${S.toBottom}</button>`);
+  el.dataset.page = 'chat';
   const list = el.querySelector('.chat-list'), jump = el.lastChild;
   const typing = node('doing', '<i></i><i></i><i></i><span></span>');
   let lines = [], from = 0;
+  /** What stands under the last line: the row of steps under way, else the dots with `now` beside them. */
+  let live = null, now = null;
+  function tail() { if (live || now === null) typing.remove(); else list.append(typing); if (live) list.append(live.el); }
   /** The nodes of each line drawn. */
   const drawn = new Map();
 
@@ -48,18 +47,14 @@ export function createChat({ icons, onLast }) {
       const all = m.beats.filter((b) => b.text).map((b) => { const n = node('msg coo', '<p class="line"></p>'); n.firstChild.append(linked(b.text)); return n; });
       return m.images?.length ? [...all, node('msg coo', pics(m))] : all;
     },
-    activity(m) {
-      const n = node('steps', `<button type="button" aria-expanded="false"><i class="chev"></i>${esc(m.steps.length === 1 ? m.steps[0] : S.steps(m.steps.length))}<span>${S.seconds((m.ms / 1000).toFixed(0))}</span></button><ol hidden>${m.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>`), b = n.firstChild, ol = n.lastChild;
-      b.addEventListener('click', () => { ol.hidden = !ol.hidden; b.setAttribute('aria-expanded', String(!ol.hidden)); });
-      return [n];
-    },
+    activity: (m) => [stepsRow(m, live && isOpen(live.el))],
     touch: (m) => [node('aside', `${m.touch ? icons.tap : icons.shirt}${esc(m.text ?? S.touch[m.touch])}`)],
     ask: (m) => [node('msg coo', `<p class="line">${esc(m.question)}</p>`)],
   };
   /** Line `i`, with the time over it where some has passed. */
   function put(into, i) {
     const m = lines[i], nodes = draw[m.kind](m);
-    if (m.ts - (lines[i - 1]?.ts ?? 0) > GAP) nodes.unshift(node('chat-time', when(m.ts)));
+    if (m.ts - (lines[i - 1]?.ts ?? 0) > GAP) nodes.unshift(Object.assign(node('chat-time', when(m.ts)), { ts: m.ts }));
     drawn.set(m, nodes); into.append(...nodes);
   }
   /** The ones before, put in over what the person is looking at without moving it. */
@@ -67,9 +62,10 @@ export function createChat({ icons, onLast }) {
     const to = from, some = document.createDocumentFragment(), was = list.scrollHeight, at = list.scrollTop;
     from = Math.max(0, to - SOME);
     for (let i = from; i < to; i++) put(some, i);
-    list.prepend(some);
+    list.prepend(some); runs();
     list.scrollTop = at + list.scrollHeight - was;
   }
+  const runs = () => foldRuns(list, lines.slice(from).map((m) => [m, drawn.get(m)]));
   function trim() {
     while (from < lines.length - SOME) { const m = lines[from++]; for (const n of drawn.get(m)) n.remove(); drawn.delete(m); }
   }
@@ -77,14 +73,17 @@ export function createChat({ icons, onLast }) {
   return {
     el,
     add(m) {
-      const follow = nearEnd();
+      // what the person sends from here is shown to them, wherever they had scrolled to
+      const follow = nearEnd() || (m.kind === 'user' && m.via !== 'desk');
       m.ts ??= Date.now();
       if (!lines.length) list.replaceChildren();
-      typing.remove();
       lines.push(m); put(list, lines.length - 1); onLast(m);
-      if (!follow) return;
-      if (drawn.size > MOST) trim();
-      toEnd(false);
+      // the row under way becomes this one; what Coo says ends the dots, what the person does leaves them
+      if (m.kind === 'activity') { live?.el.remove(); live = null; }
+      if (m.kind !== 'user' && m.kind !== 'touch') now = null;
+      if (follow && drawn.size > MOST) trim();
+      runs(); tail();
+      if (follow) toEnd(false);
     },
     /** The whole conversation, in place of what is there. */
     fill(items) {
@@ -93,13 +92,20 @@ export function createChat({ icons, onLast }) {
       const all = document.createDocumentFragment();
       if (!lines.length) all.append(node('chat-empty', S.empty));
       for (let i = from; i < lines.length; i++) put(all, i);
-      list.replaceChildren(all);
+      list.replaceChildren(all); runs(); tail();
       onLast(null); for (const m of lines.slice(-SOME)) onLast(m);
       toEnd(false);
     },
     /** What Coo is doing now, in words; null when nothing. */
-    doing(words) { const follow = nearEnd(); if (words === null) { typing.remove(); return; } typing.lastChild.textContent = words; list.append(typing); if (follow) toEnd(true); },
+    doing(words) { const follow = nearEnd(); now = words; typing.lastChild.textContent = words ?? ''; tail(); if (follow && words !== null) toEnd(true); },
+    /** The steps since the last line and the one Coo is at; none when they are over. */
+    live(steps, at) {
+      const follow = nearEnd();
+      if (!steps.length) { live?.el.remove(); live = null; } else { live ??= liveRow(); live.set(steps, at); }
+      tail(); if (follow && live) toEnd(true);
+    },
     shown() { atEnd = true; toEnd(false); },
-    end: () => toEnd(true),
+    /** Another day has begun: 「今天」 is 「昨天」 now. */
+    redate() { for (const n of list.querySelectorAll('.chat-time')) n.textContent = when(n.ts); },
   };
 }

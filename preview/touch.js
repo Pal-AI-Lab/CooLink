@@ -37,7 +37,10 @@ export function asFinger(win) {
       if (Math.hypot(dx, dy) < SLOP) return;
       const axis = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
       if (!fire('touchmove', e)) { f.how = 'page'; swallow = true; } else {
-        f.box = scroller(f.target, axis); f.axis = axis; f.how = f.box ? 'scroll' : 'none';
+        const box = scroller(f.target, axis);
+        // 一格一格停的(app/dial.js)自己接鼠标;在这里一点点推,每次都被拉回那一格
+        if (box && win.getComputedStyle(box).scrollSnapType !== 'none') { f.how = 'none'; f.lx = e.clientX; return; }
+        f.box = box; f.axis = axis; f.how = f.box ? 'scroll' : 'none';
         if (f.box) { swallow = true; f.target.dispatchEvent(new win.PointerEvent('pointercancel', { bubbles: true, pointerId: f.id, pointerType: 'mouse' })); fire('touchcancel', e); }
       }
     } else if (f.how === 'page') fire('touchmove', e);

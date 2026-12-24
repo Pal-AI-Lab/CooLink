@@ -14,7 +14,7 @@ import { runFrames, RESTING_FPS } from '/web/frame-loop.js';
 import { RESTYLE_MS, SWAP_MS, restyle, springSize, swapIn, swapOut } from '/web/swap-motion.js';
 
 /** The scale of a body at size 100%: 190 px, half of a 390 px wide screen. */
-export const BASE = .74;
+const BASE = .74;
 /** The most of the room between the floor and the top bar a body fills; the rest is its bubble's. */
 const FILL = .74;
 /** Larger where the window has the room, as on a tablet. */
@@ -34,7 +34,7 @@ export function createStage({ el, layer, hitArea, theme, onEvent, onSound, onFra
   const inWindow = (l) => { const by = (p) => p && { ...p, x: p.x + edges.left }; return l && edges.left ? { ...by(l), box: by(l.box), hit: l.hit.map(by), bubble: by(l.bubble), side: by(l.side), ...(l.head && { head: by(l.head) }) } : l ?? null; };
   const bounds = () => ({ W: width(), H: innerHeight, floorY, S: S() });
   /** The share of the width Coo is kept at, or null where it may roam; and when to see to it again. */
-  let kept = null, keepAt = 0;
+  let kept = null, keepAt = 0, near = 20;
   let sent = '';
   const pushBounds = () => { const b = bounds(), k = `${b.W},${b.H},${b.floorY.toFixed(1)},${b.S.toFixed(3)}`; if (k === sent) return; sent = k; body?.set({ bounds: b }); };
   const smooth = (ms) => { smoothUntil = Math.max(smoothUntil, performance.now() + ms); };
@@ -148,7 +148,7 @@ export function createStage({ el, layer, hitArea, theme, onEvent, onSound, onFra
       onFrame(dt, T);
       pushBounds();
       stepActs();
-      if (kept !== null && T > keepAt && body?.layout && !finger && !body.layout.busy && body.layout.mode !== 'sleep' && Math.abs(body.layout.x - kept * width()) > 20) { keepAt = T + 1; body.walk(kept * width(), true, `k${T}`); }
+      if (kept !== null && T > keepAt && body?.layout && !finger && !body.layout.busy && body.layout.mode !== 'sleep' && Math.abs(body.layout.x - kept * width()) > near) { keepAt = T + 1; body.walk(kept * width(), true, `k${T}`); }
       body?.tick(dt, visible);
       if (growing) smooth(60);
     }
@@ -161,7 +161,6 @@ export function createStage({ el, layer, hitArea, theme, onEvent, onSound, onFra
     get layout() { return inWindow(body?.layout); },
     get pack() { return pack; },
     get packs() { return packs; },
-    get time() { return T; },
     /** A finger is on the body, or has it. */
     get held() { return !!finger; },
     listPacks, wear, smooth,
@@ -182,8 +181,9 @@ export function createStage({ el, layer, hitArea, theme, onEvent, onSound, onFra
       if (!finger) body?.pointer('leave', { x: 0, y: 0, t: performance.now() });
     },
     talk: () => body?.talk(),
-    /** Keeps the body at `share` of the width, where there is no room to roam; null lets it go. */
-    keep(share) {
+    /** Keeps the body at `share` of the width, where there is no room to roam, to within `by` pixels; null lets it go. */
+    keep(share, by = 20) {
+      near = by;
       if (share === kept) return;
       kept = share; keepAt = 0;
       body?.set({ roam: share === null ? state.roam : 'off' });

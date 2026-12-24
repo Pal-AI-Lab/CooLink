@@ -2,20 +2,18 @@
  * The settings page and the computers page. A setting is its name, its control and a line on what the choice means; names
  * and lines are the ones Coopanion's 「习惯」 page uses. A row with a switch is pressed anywhere, as on any phone.
  */
+import { button as press, esc, head, make } from './dom.js';
 import { redraw } from './focus.js';
-import { esc } from './talk.js';
+import { icons } from './icons.js';
 import { T as S } from './text.js';
 
-const el = (cls, html = '', tag = 'div') => { const n = document.createElement(tag); n.className = cls; n.innerHTML = html; return n; };
-const button = (cls, html, go) => { const b = el(cls, html, 'button'); b.type = 'button'; b.addEventListener('click', go); return b; };
-const sec = (title, ...nodes) => { const s = el('sec', `<h3>${title}</h3>`, 'section'); s.append(...nodes); return s; };
+const el = (className, innerHTML = '', tag = 'div') => make(tag, { className, innerHTML });
+const button = (className, innerHTML, go, label) => press({ className, innerHTML, label }, go);
+const sec = (title, ...nodes) => make('section', { className: 'sec' }, make('h3', { textContent: title }), ...nodes);
 
-/** The top of a page: its name, and the cross that puts it away. */
-export const head = (name, icons, close, more = '') => { const h = el('p-head', `<h2>${name}</h2>${more}<button class="p-close" type="button" aria-label="${S.close}">${icons.cross}</button>`, 'header'); h.lastChild.addEventListener('click', close); return h; };
-
-export function createSettings({ icons, store, link, apply, open, close, can, version }) {
+export function createSettings({ store, link, apply, open, close, can, version }) {
   const page = el('page settings', '<div class="p-body scroll"></div>');
-  page.prepend(head(S.nav.settings, icons, close));
+  page.prepend(head(S.nav.settings, close));
   page.dataset.page = 'settings';
   const body = page.lastChild;
   const words = (name, hint) => `<span class="w"><b>${name}</b>${hint ? `<small>${hint}</small>` : ''}</span>`;
@@ -33,8 +31,9 @@ export function createSettings({ icons, store, link, apply, open, close, can, ve
     const p = store.get(), { phase, computer } = link.state, up = phase === 'connected', top = body.scrollTop, computers = link.lives === 'computer', pause = up ? [flag(S.pauseCoo, 'paused', S.pauseHint)] : [];
     const user = el('set', `${words(S.callMe, computers ? S.callMeHint : S.callMeAlone)}<input class="text" maxlength="20" placeholder="${S.callMeNone}" enterkeyhint="done" aria-label="${S.callMe}">`, 'label'), name = user.querySelector('input');
     name.value = p.user;
-    name.addEventListener('change', () => apply({ user: name.value.trim() }));
-    name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+    // not `change`: a page drawn anew under the keyboard makes that forget what was typed before
+    name.addEventListener('blur', () => { const user = name.value.trim(); if (user !== store.get().user) apply({ user }); });
+    name.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) name.blur(); });
     const font = el('set stack', `<b>${S.fontSize}</b><span class="slide"><input type="range" aria-label="${S.fontSize}" min="80" max="160" step="5" value="${Math.round(p.font * 100)}"><output></output></span>`), range = font.querySelector('input');
     const fill = () => { font.querySelector('output').textContent = `${range.value}%`; range.style.setProperty('--at', `${(range.value - 80) / .8}%`); };
     range.addEventListener('input', () => { fill(); apply({ font: range.value / 100 }); });
@@ -49,46 +48,52 @@ export function createSettings({ icons, store, link, apply, open, close, can, ve
       sec(S.bubbles, font),
       sec(S.display, toggle(S.night, p.theme === 'dark', '', () => apply({ theme: p.theme === 'dark' ? 'light' : 'dark' })), flag(S.sound, 'sound'), flag(S.vibrate, 'vibrate', S.vibrateHint)),
       ...(can.notify || can.float ? [sec(S.away, ...(can.notify ? [flag(S.notify, 'notify', S.notifyHint)] : []), ...(can.float ? [flag(S.floating, 'floating', S.floatingHint)] : []))] : []),
-      Object.assign(document.createElement('p'), { className: 'version', textContent: `CooLink ${version}` }),
+      make('p', { className: 'version', textContent: `CooLink ${version}` }),
     );
     body.scrollTop = top;
   }
   return { el: page, draw };
 }
 
-export function createConnect({ icons, link, pairWith, back, scanned }) {
-  const page = el('page connect', `<header class="p-head"><button class="p-back" type="button" aria-label="${S.settings}">${icons.back}</button><h2>${S.computer}</h2></header><div class="p-body scroll"></div>`);
+/** An address as a Chinese keyboard may have it (full-width signs), or copied from a browser. */
+const addressIn = (text) => text.normalize('NFKC').replace(/。/g, '.').replace(/\s/g, '').replace(/^\w+:\/\//, '').replace(/\/.*$/, '');
+
+export function createConnect({ link, pairWith, back, scanned }) {
+  const page = el('page connect', `<header class="p-head"><button class="p-back" type="button" aria-label="${S.nav.settings}">${icons.back}</button><h2>${S.computer}</h2></header><div class="p-body scroll"></div>`);
   page.dataset.page = 'connect';
   const body = page.querySelector('.p-body');
   page.querySelector('.p-back').addEventListener('click', back);
   let found = [], run = 0, scanning = false;
+  // stays as it is while the lists over it are drawn anew
+  const form = el('where', `<input class="text" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="${S.addressHint}" aria-label="${S.address}"><button class="d-pill" type="submit">${S.connect}</button>`, 'form'), note = el('scan');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = addressIn(form.firstChild.value);
+    if (!v) return;
+    form.lastChild.disabled = true; note.textContent = S.connecting;
+    const c = await link.look(v);
+    form.lastChild.disabled = false; note.textContent = c ? '' : S.unreachable(v);
+    // the person may have gone elsewhere meanwhile
+    if (c && page.offsetParent) pairWith(c);
+  });
+  const typed = sec(S.byAddress, form, note, ...(scanned ? [button('d-pill', S.scan, scanned)] : []));
+  body.append(typed);
   const draw = () => redraw(body, paint);
   function paint() {
-    const { phase, computer } = link.state;
-    body.replaceChildren();
+    const { phase, computer } = link.state, over = [];
     if (computer) {
       const c = el('where', `<div><b>${esc(computer.name)}</b><small>${esc(computer.address)}${phase === 'connected' ? '' : ` · ${phase === 'connecting' ? S.connecting : S.offline}`}</small></div>`);
-      c.append(button(`d-pill ${phase === 'offline' ? 'primary' : ''}`, phase === 'offline' ? S.connect : S.disconnect, () => { if (phase === 'offline') link.connect(computer); else link.disconnect(); }));
-      if (phase === 'offline') c.lastChild.setAttribute('aria-label', S.connectTo(computer.name));
-      body.append(sec(phase === 'offline' ? S.lastOne : S.current, c));
+      c.append(button(`d-pill ${phase === 'offline' ? 'primary' : ''}`, phase === 'offline' ? S.connect : S.disconnect, () => { if (phase === 'offline') link.connect(computer); else link.disconnect(); }, phase === 'offline' && S.connectTo(computer.name)));
+      over.push(sec(phase === 'offline' ? S.lastOne : S.current, c));
     }
-    const rows = found.filter((x) => x.id !== computer?.id).map((f) => { const r = el('where', `<div><b>${esc(f.name)}</b><small>${esc(f.address)}</small></div>`); r.append(button('d-pill', S.connect, () => pairWith(f))); r.lastChild.setAttribute('aria-label', S.connectTo(f.name)); return r; });
+    const rows = found.filter((x) => x.id !== computer?.id).map((f) => { const r = el('where', `<div><b>${esc(f.name)}</b><small>${esc(f.address)}</small></div>`); r.append(button('d-pill', S.connect, () => pairWith(f), S.connectTo(f.name))); return r; });
     if (scanning) rows.push(el('scan', `<span class="spin"></span>${S.scanning}`));
-    const form = el('where', `<input class="text" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="${S.addressHint}" aria-label="${S.address}"><button class="d-pill" type="submit">${S.connect}</button>`, 'form');
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const v = form.firstChild.value.trim();
-      if (!v) return;
-      form.lastChild.disabled = true;
-      const c = await link.look(v);
-      form.lastChild.disabled = false;
-      if (c) pairWith(c); else note.textContent = S.unreachable(v);
-    });
-    const note = el('scan');
-    body.append(...(link.canScan ? [sec(S.found, ...rows)] : []), sec(S.byAddress, form, note, ...(scanned ? [button('d-pill', S.scan, scanned)] : [])));
+    if (link.canScan) over.push(sec(S.found, ...rows));
+    for (const n of [...body.children]) if (n !== typed) n.remove();
+    typed.before(...over);
   }
   return {
     el: page, draw,
-    async shown() { const mine = ++run; found = []; scanning = true; draw(); await link.scan((c) => { if (mine === run) { found.push(c); draw(); } }); if (mine === run) { scanning = false; draw(); } },
+    async shown() { const mine = ++run; note.textContent = ''; found = []; scanning = true; draw(); await link.scan((c) => { if (mine === run) { found.push(c); draw(); } }); if (mine === run) { scanning = false; draw(); } },
   };
 }

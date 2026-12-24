@@ -6,12 +6,13 @@
  * and the whole of it is a press away in the conversation.
  */
 import { balancedWidth, clamp, linked, tailAt, tailLine } from '/web/ui.js';
+import { button, esc, make } from './dom.js';
 import { edges } from './edges.js';
+import { icons } from './icons.js';
 import { T as S } from './text.js';
 
 const PAUSE = /[,.!?;:…，。！？；：、]/, SILENT = /[\s,.!?;:…，。！？；：、「」『』()（）]/;
 const PER_SECOND = 20;
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const CROSS = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
 
 /** With less than this over the body, a line stands beside it, where there is at least so much. */
@@ -19,8 +20,8 @@ const ABOVE = 64, BESIDE = 150;
 /** The rows of a line shown at most; the height of one in the letters' own (pet.css); what the bubble has round them; the rows of the person's own. */
 const ROWS = 5, ROW = 1.55, ROUND = 26, SAID = 6;
 
-/** `floor()`: nothing of the bubble's goes lower. `flat()`: a window with little height, where they stand beside Coo. `readAll()`: opens the conversation. */
-export function createTalk({ bubble, said, answers, aloud, stage, sfx, icons, top, floor, flat, places, over, openApp, onAsking, readAll }) {
+/** `floor()`: nothing of the bubble's goes lower. `flat()`: a window with little height, where they stand beside Coo. `readAll()`: opens the conversation. `goAnswer()`: to where a question can be answered, from a page that has no room for it. */
+export function createTalk({ bubble, said, answers, aloud, stage, sfx, top, floor, flat, places, over, openApp, onAsking, readAll, goAnswer }) {
   const queue = [];
   let wasBeside = false, wasRoom = 0, rows = 0, need = 0, item = null, T = 0, quiet = false, status = null, statusShown = null;
   document.documentElement.style.setProperty('--tail-line', `${tailLine(devicePixelRatio)}px`);
@@ -61,7 +62,7 @@ export function createTalk({ bubble, said, answers, aloud, stage, sfx, icons, to
   function fit(text) {
     const p = bubble.querySelector('.b-text');
     p.textContent = text;
-    p.append(Object.assign(document.createElement('span'), { className: 'caret' }));
+    p.append(make('span', { className: 'caret' }));
     // measured whole, before its height is held
     bubble.classList.remove('long'); bubble.classList.add('whole');
     // the window may get narrower while it is up
@@ -134,25 +135,25 @@ export function createTalk({ bubble, said, answers, aloud, stage, sfx, icons, to
     it.built = true;
     if (it.kind === 'ask') { options(it); return; }
     const box = bubble.lastElementChild;
-    it.build(box, (v) => { close(); it.done?.(v); });
+    // once: the card may have gone by itself while what was pressed was under way
+    it.build(box, (v) => { if (item !== it) return; close(); it.done?.(v); });
     box.hidden = false;
   }
 
   /** Over the input bar in the app; in the bubble over another app, where there is no bar and no keyboard. */
   function options(it) {
-    bubble.querySelector('.b-opts')?.remove();
+    for (const n of bubble.querySelectorAll('.b-opts, .b-go')) n.remove();
     answers.innerHTML = `<div class="a-head"><span>${it.own ? S.choose : S.chooseOnly}</span><button type="button" aria-label="${S.notNow}">${icons.cross}</button></div><div class="a-list scroll" role="group" aria-label="${esc(it.text)}"></div>`;
     answers.querySelector('button').addEventListener('click', () => { if (it.answered || item !== it) return; close(); it.done?.(null); });
-    const inside = over(), box = it.box = inside ? bubble.appendChild(Object.assign(document.createElement('div'), { className: 'b-opts' })) : answers.lastChild;
+    const inside = over(), box = it.box = inside ? bubble.appendChild(make('div', { className: 'b-opts' })) : answers.lastChild;
     const add = (label, i, go) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.className = inside ? 'b-opt' : 'answer'; b.innerHTML = `<span>${esc(label)}</span>${inside ? '' : icons.check}`;
+      const b = button({ className: inside ? 'b-opt' : 'answer', innerHTML: `<span>${esc(label)}</span>${inside ? '' : icons.check}` }, go);
       b.style.animationDelay = `${i * .06}s`;
-      b.addEventListener('click', go);
       box.append(b);
     };
     it.options.forEach((label, i) => add(label, i, () => pick(it, { index: i, text: label })));
     if (inside && it.own) add(S.sayMyself, it.options.length, openApp);
+    if (!inside) bubble.append(button({ className: 'b-go', textContent: S.goAnswer }, goAnswer));
     answers.hidden = inside;
     onAsking(it);
   }
@@ -193,7 +194,7 @@ export function createTalk({ bubble, said, answers, aloud, stage, sfx, icons, to
 
   /* ---------- where they stand ---------- */
   const rowOf = (el) => parseFloat(getComputedStyle(el).fontSize) * ROW;
-  const crosses = (a, b) => a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom;
+  const crosses = (a, b, by = 0) => a.right + by > b.left && a.left - by < b.right && a.bottom + by > b.top && a.top - by < b.bottom;
   function place(dt) {
     const l = stage.layout;
     if (!l) return;
@@ -250,8 +251,8 @@ export function createTalk({ bubble, said, answers, aloud, stage, sfx, icons, to
       if (heard) lay(said);
     }
     // what is said comes before the two buttons in the corner: they are back when it is over
-    const corner = (spoken || heard) && !over() && places.getBoundingClientRect();
-    document.body.classList.toggle('covered', !!corner && [bubble, said].some((el) => el.offsetHeight && el.style.visibility !== 'hidden' && crosses(el.getBoundingClientRect(), corner)));
+    const corner = (spoken || heard) && !over() && places().map((x) => x.getBoundingClientRect()).filter((r) => r.width);
+    document.body.classList.toggle('covered', !!corner && [bubble, said].some((el) => el.offsetHeight && el.style.visibility !== 'hidden' && corner.some((r) => crosses(el.getBoundingClientRect(), r, 4))));
   }
 
   return {
@@ -283,4 +284,3 @@ export function createTalk({ bubble, said, answers, aloud, stage, sfx, icons, to
     if (item?.kind === kind && !item.answered) close();
   }
 }
-export { esc };
