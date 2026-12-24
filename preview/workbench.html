@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CooLink 调试台</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/preview/workbench.css">
+</head>
+<body>
+<main id="stage">
+  <div id="tools" role="toolbar" aria-label="手机"></div>
+  <div id="area"><div id="slot"><div id="device">
+    <i class="key volume"></i><button class="key power" type="button" aria-label="电源键" title="电源键"></button>
+    <div id="screen">
+      <div id="home"></div>
+      <iframe id="app" src="/?mock" title="CooLink"></iframe>
+      <div id="keys" hidden></div>
+      <div id="status"></div>
+      <div id="nav"></div>
+      <div id="creases"></div>
+      <div id="hole"></div>
+      <div class="edge" data-side="left"></div><div class="edge" data-side="right"></div><div class="edge" data-side="bottom"></div>
+      <div id="arrow"><svg viewBox="0 0 24 24" width="20" height="20"><path d="m14 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <button id="dark" type="button" hidden>点一下亮屏</button>
+    </div>
+  </div></div></div>
+</main>
+<aside id="panel">
+  <section>
+    <h1 id="name"></h1>
+    <p id="spec"></p>
+    <input id="find" type="search" placeholder="搜机型，如 Fold、小米、Pixel 9" aria-label="搜机型" autocomplete="off">
+    <div id="list" role="listbox" aria-label="机型" tabindex="0"></div>
+  </section>
+  <section id="system"></section>
+  <section id="scenes"></section>
+</aside>
+<script src="/preview/scenes.js"></script>
+<script type="module" src="/preview/workbench.js"></script>
+</body>
+</html>

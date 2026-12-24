@@ -7,10 +7,12 @@ import android.content.MutableContextWrapper;
 import android.content.pm.ApplicationInfo;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -32,7 +34,8 @@ final class Body {
   static Body here() { return one; }
 
   final Context app;
-  final WebView web;
+  /** Made anew when the system has taken the page's own process away. */
+  WebView web;
   final Host host;
   final Floating floating;
   /** The system's bars as the page is told of them, with the keyboard away. */
@@ -41,15 +44,21 @@ final class Body {
   boolean dark;
   private final MutableContextWrapper around;
   private MainActivity shown;
+  private long lostAt;
 
-  @SuppressLint("SetJavaScriptEnabled")
   private Body(Context app) {
     this.app = app;
     around = new MutableContextWrapper(app);
     if ((app.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
-    web = new WebView(around);
     host = new Host(this);
     floating = new Floating(this);
+    new Route(app);
+    web = page();
+    web.loadUrl(ORIGIN + "/");
+  }
+
+  @SuppressLint("SetJavaScriptEnabled") private WebView page() {
+    WebView web = new WebView(around);
     Pages pages = new Pages(app, host);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
@@ -72,9 +81,30 @@ final class Body {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return pages.answer(r); }
       // links Coo sends open in the browser
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { if (r.getUrl().toString().startsWith(ORIGIN + "/")) return false; if (r.isForMainFrame()) openOutside(r.getUrl()); return true; }
-      @Override public void onPageFinished(WebView v, String url) { if (shown != null) shown.tellInsets(); }
+      @Override public void onPageFinished(WebView v, String url) { if (shown != null) shown.tellInsets(); else v.evaluateJavascript(atRest, null); }
+      @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail how) { return again(v, how); }
     });
+    return web;
+  }
+  /**
+   * The page runs in a process of its own, which the system ends when memory is short, or which crashes; unanswered, the app
+   * is ended with it. A new page takes its place, and connects by itself. False when that one is lost at once too.
+   */
+  private boolean again(WebView old, RenderProcessGoneDetail how) {
+    if (old != web) return true;
+    long now = SystemClock.elapsedRealtime();
+    Log.w(TAG, how.didCrash() ? "the page crashed" : "the system took the page away");
+    if (how.didCrash() && lostAt != 0 && now - lostAt < 10_000) return false;
+    lostAt = now;
+    host.gone();
+    ViewGroup place = (ViewGroup) old.getParent();
+    if (place != null) place.removeView(old);
+    old.destroy();
+    web = page();
+    if (place != null) place.addView(web, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    floating.again();
     web.loadUrl(ORIGIN + "/");
+    return true;
   }
 
   MainActivity shown() { return shown; }

@@ -90,6 +90,7 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
   }
   /** Something was said and there is no computer to hear it. */
   function lost() {
+    if (link.lives === 'phone') { talk.say([{ text: S.lostAlone, actions: ['stand', 'sad'] }]); return; }
     const { computer } = link.state;
     if (!computer) { find(); return; }
     talk.card({ text: S.lost(computer.name), actions: ['stand', 'sad'], build(box, done) {

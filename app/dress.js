@@ -3,20 +3,23 @@
  * puts each pick on at once. A figure pack comes in as a zip, checked by Coopanion's own reader (/pet/packs.js).
  */
 import { HEADS, GLASSES, NECKS, PALETTES, SIDES, mini, normalizeSkin, wear } from '/web/coo/coo.js';
+import { redraw } from './focus.js';
 import { createSections } from './sections.js';
+import { head } from './settings.js';
 import { esc } from './talk.js';
 import { T as S } from './text.js';
 
 const CROP = { palette: '18 18 220 220', head: '18 -72 220 220', side: '-52 -4 220 220', glasses: '28 7 220 220', neck: '32 84 220 220' };
 const LISTS = { head: HEADS, side: SIDES, glasses: GLASSES, neck: NECKS };
-const nameOf = (n) => n?.zh ?? n?.en ?? '';
+const nameOf = (n) => S.of(n) ?? '';
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-export function createDress({ stage, icons, store, wearSkin, sheet, savePack, removePack }) {
+export function createDress({ stage, icons, store, close, wearSkin, sheet, savePack, removePack }) {
   const el = document.createElement('div');
   el.className = 'page dress-sheet'; el.dataset.page = 'dress';
-  el.innerHTML = `<div class="p-bar"><div class="tabs" role="tablist"></div><button class="p-act" type="button" data-save aria-label="${S.save}">${icons.star}</button></div><div class="p-body scroll"></div>
+  el.innerHTML = `<div class="p-bar"><div class="tabs" role="tablist"></div></div><div class="p-body scroll"></div>
     <input type="file" accept=".zip,application/zip" hidden>`;
+  el.prepend(head(S.nav.dress, icons, close, `<button class="p-act" type="button" data-save aria-label="${S.save}">${icons.star}</button>`));
   const sections = createSections(el.querySelector('.tabs'), el.querySelector('.p-body')), file = el.querySelector('input');
   const skin = () => store.get().skin;
 
@@ -32,7 +35,8 @@ export function createDress({ stage, icons, store, wearSkin, sheet, savePack, re
   const cooSvg = (crop, s) => { const p = PALETTES.find((x) => x.id === s.palette) ?? PALETTES[0]; return `<svg viewBox="${crop}" aria-hidden="true" style="--sl-ink:${p.l[0]};--sl-eye:${p.l[1]};--sd-ink:${p.d[0]};--sd-eye:${p.d[1]}">${mini('neutral', s)}</svg>`; };
   const faceOf = (s) => (s.figure === 'coo' ? cooSvg(CROP.palette, normalizeSkin(s)) : thumb(lookThumb(s)));
 
-  function draw() {
+  const draw = () => redraw(el, paint);
+  function paint() {
     const s = skin(), pack = stage.packs.find((p) => p.id === s.figure), looks = store.get().looks;
     el.querySelector('[data-save]').setAttribute('aria-pressed', String(looks.some((l) => same(l.skin, s))));
     const figures = [
@@ -42,9 +46,9 @@ export function createDress({ stage, icons, store, wearSkin, sheet, savePack, re
     const size = document.createElement('label');
     size.className = 'slide';
     size.innerHTML = `<input type="range" aria-label="${S.size}" min="60" max="160" step="5" value="${Math.round(store.get().scale * 100)}"><output></output>`;
-    const range = size.firstChild, paint = () => { size.lastChild.textContent = `${range.value}%`; range.style.setProperty('--at', `${range.value - 60}%`); };
-    range.addEventListener('input', () => { paint(); store.set({ scale: range.value / 100 }); stage.setSize(range.value / 100); });
-    paint();
+    const range = size.firstChild, fill = () => { size.lastChild.textContent = `${range.value}%`; range.style.setProperty('--at', `${range.value - 60}%`); };
+    range.addEventListener('input', () => { fill(); store.set({ scale: range.value / 100 }); stage.setSize(range.value / 100); });
+    fill();
     sections.draw([
       ...(looks.length ? [{ name: S.saved, nodes: [grid(looks.map((l) => card({ html: faceOf(l.skin), cls: 'swatch', label: l.name, on: same(l.skin, s), pick: () => wearSkin(l.skin) })))] }] : []),
       { name: S.figure, nodes: [grid(figures), ...(pack?.removable ? [gone(pack)] : [])] },
@@ -129,5 +133,5 @@ export function createDress({ stage, icons, store, wearSkin, sheet, savePack, re
     const c = normalizeSkin(s), picks = pack.id === 'coo' ? pack.axes.map((a) => c[a.id]) : picksOf(pack, s.scheme);
     return pack.axes.flatMap((a, i) => { const o = a.options.find((x) => x.id === picks[i]); return o && o.id !== 'none' ? [`${nameOf(a.name)}:${nameOf(o.name)}`] : []; });
   }
-  return { el, draw, picked, top: () => el.querySelector('.p-body').scrollTo({ top: 0, behavior: 'smooth' }), face: () => faceOf(skin()) };
+  return { el, draw, picked, face: () => faceOf(skin()) };
 }

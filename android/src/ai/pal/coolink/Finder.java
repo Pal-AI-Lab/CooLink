@@ -27,7 +27,7 @@ final class Finder {
   void look(Found found, Runnable done) {
     // the system resolves one at a time
     ArrayDeque<NsdServiceInfo> waiting = new ArrayDeque<>();
-    boolean[] busy = {false}, over = {false};
+    boolean[] busy = {false}, over = {false}, failed = {false};
     Runnable[] next = {null};
     next[0] = () -> {
       NsdServiceInfo s = busy[0] || over[0] ? null : waiting.poll();
@@ -43,16 +43,21 @@ final class Finder {
         }
       });
     };
+    Runnable end = () -> { if (over[0]) return; over[0] = true; done.run(); };
     NsdManager.DiscoveryListener listener = new NsdManager.DiscoveryListener() {
       @Override public void onServiceFound(NsdServiceInfo i) { main.post(() -> { waiting.add(i); next[0].run(); }); }
       @Override public void onServiceLost(NsdServiceInfo i) { }
       @Override public void onDiscoveryStarted(String t) { }
       @Override public void onDiscoveryStopped(String t) { }
-      @Override public void onStartDiscoveryFailed(String t, int code) { Log.w(Body.TAG, "looking failed: " + code); }
+      @Override public void onStartDiscoveryFailed(String t, int code) { Log.w(Body.TAG, "looking failed: " + code); main.post(() -> { failed[0] = true; end.run(); }); }
       @Override public void onStopDiscoveryFailed(String t, int code) { }
     };
     nsd.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener);
-    main.postDelayed(() -> { over[0] = true; nsd.stopServiceDiscovery(listener); done.run(); }, LOOK_MS);
+    main.postDelayed(() -> {
+      // one that never started is not known to the system any more, and stopping it throws
+      if (!failed[0]) try { nsd.stopServiceDiscovery(listener); } catch (IllegalArgumentException e) { Log.w(Body.TAG, "was not looking", e); }
+      end.run();
+    }, LOOK_MS);
   }
 
   private static JSONObject computer(NsdServiceInfo i) {

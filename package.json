@@ -11,7 +11,9 @@
   },
   "scripts": {
     "sync": "node scripts/sync-pet.mjs && node scripts/sync-link.mjs",
+    "sync:devices": "node scripts/sync-devices.mjs",
     "dev": "node scripts/serve.mjs",
+    "check:ui": "node test/ui.mjs",
     "build:preview": "node scripts/build-preview.mjs",
     "build:android": "node scripts/build-android.mjs"
   },

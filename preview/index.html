@@ -61,31 +61,12 @@ code{font-size:.92em}
     <!--features-->
   </div>
 </main>
+<script src="scenes.js"></script>
 <script>
 {
   const frame = document.getElementById('app'), phone = document.querySelector('.phone'), handle = document.getElementById('handle');
   const app = () => frame.contentWindow.coolink;
-  const back = (a) => { a.setFloating(false); a.voice.listen(false); if (a.store.get().paused) a.apply({ paused: false }); if (a.link.state.phase !== 'connected') { a.link.setState({ phase: 'connected', computer: a.link.computers[0] }); } a.talk.clear(); a.panel.show('talk'); };
-  const wear = (a, figure, scheme) => a.wearSkin({ ...a.store.get().skin, figure, scheme });
-  const list = {
-    '第一次打开': (a) => { back(a); a.link.setState({ phase: 'offline', computer: null }); a.home.firstRun(); },
-    'Coo 提问': (a) => { back(a); a.send('晚上七点要出门'); },
-    '让 Coo 看电脑': (a) => { back(a); a.send('电脑上的导出跑完了吗？'); },
-    '跳舞': (a) => { back(a); a.send('跳个舞吧'); },
-    '按住 Coo': (a) => { back(a); a.buttons.open(); },
-    '持续倾听': (a) => { back(a); a.voice.listen(true); },
-    '换成大肥鱼': (a) => { back(a); wear(a, 'whale', a.store.get().schemes.whale); },
-    '换成哈基米': (a) => { back(a); wear(a, 'kitten', a.store.get().schemes.kitten); },
-    '换回 Coo': (a) => { back(a); wear(a, 'coo'); },
-    '对话页': (a) => { back(a); a.open('chat'); },
-    '装扮页': (a) => { back(a); a.open('dress'); },
-    '设置页': (a) => { back(a); a.open('settings'); },
-    '换个配色': (a) => { back(a); const p = ['mint', 'fox', 'navigator', 'purple', 'lemon'], s = a.store.get().skin; a.wearSkin({ ...s, figure: 'coo', palette: p[(p.indexOf(s.palette) + 1) % p.length] }); a.open('dress'); },
-    '夜间模式': (a) => { a.apply({ theme: a.store.get().theme === 'dark' ? 'light' : 'dark' }); },
-    '连不上电脑': (a) => { back(a); a.link.disconnect(); setTimeout(() => a.send('明天下午三点改成四点'), 2200); },
-    '悬浮在别的应用上': (a) => { back(a); a.setFloating(true); },
-    'Coo 来通知': (a) => { back(a); a.setFloating(true); setTimeout(() => a.notify('还有十分钟就七点了，该出门啦。'), 500); },
-  };
+  const list = { ...Object.assign({}, ...Object.values(window.COOLINK_SCENES)), '夜间模式': (a) => { a.apply({ theme: a.store.get().theme === 'dark' ? 'light' : 'dark' }); } };
   const box = document.getElementById('scenes');
   for (const [name, go] of Object.entries(list)) {
     const b = document.createElement('button');

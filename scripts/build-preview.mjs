@@ -81,10 +81,10 @@ const data = figures.map((p) => ({ ...p, base: `packs/${p.id}/`, modelData: p.mo
 writeFileSync(join(out, 'figures.js'), `window.COOLINK_STATIC=true;window.COOLINK_FIGURES=${JSON.stringify(data)};\n`);
 
 /* ---------- 页面 ---------- */
-cpSync(at('pet/web/pet.css'), join(out, 'pet.css')); cpSync(at('app/style.css'), join(out, 'app.css'));
+cpSync(at('pet/web/pet.css'), join(out, 'pet.css')); cpSync(at('app/style.css'), join(out, 'app.css')); cpSync(at('preview/scenes.js'), join(out, 'scenes.js'));
 writeFileSync(join(out, 'app.html'), swap(readFileSync(at('app/index.html'), 'utf8'), [
   ['href="/web/pet.css"', 'href="pet.css"'], ['href="/app/style.css"', 'href="app.css"'],
-  ['<script type="module" src="/app/main.js"></script>', '<script src="figures.js"></script>\n<script src="app.js"></script>'],
+  ['<script src="/app/start.js"></script>', '<script src="figures.js"></script>\n<script src="app.js"></script>'],
 ], 'app/index.html'));
 writeFileSync(join(out, 'figure-frame.html'), swap(readFileSync(at('pet/web/figure-frame.html'), 'utf8'), [['<script type="module" src="/web/figure-frame.js"></script>', '<script src="figure-frame.js"></script>']], 'figure-frame.html'));
 

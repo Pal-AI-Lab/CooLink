@@ -3,116 +3,189 @@
    are flat paper. The one accent is the colour of Coo's eyes (--skin-eye), the main button the colour of its body
    (--skin-ink), so both follow what Coo wears. */
 :root{
-  --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px);
+  --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); --safe-left:env(safe-area-inset-left, 0px); --safe-right:env(safe-area-inset-right, 0px);
+  /* the round of the screen's corners, and how far in from each side things stand for it (edges.js) */
+  --corner:48px; --corner-top-left:var(--corner); --corner-top-right:var(--corner); --corner-bottom-left:var(--corner); --corner-bottom-right:var(--corner);
+  --edge-top:16px; --edge-right:16px; --edge-bottom:16px; --edge-left:16px;
+  /* how large the person has their phone write, 1 as it comes (app/choices.js); everything words stand in grows with it */
+  --text-scale:1;
   --bubble-font:1.06;
+  --type-note:calc(12px * var(--text-scale)); --type-hint:calc(13px * var(--text-scale)); --type-side:calc(14px * var(--text-scale)); --type-body:calc(15px * var(--text-scale)); --type-main:calc(16px * var(--text-scale)); --type-title:calc(18px * var(--text-scale));
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px; --space-5:20px;
+  /* tail: the corner of a line next to who said it */
+  --round-tail:4px; --round-s:10px; --round-m:13px; --round-l:16px; --round-xl:22px;
+  /* the least a finger needs */
+  --tap:44px;
+  /* what lies over what, from the back; Coo's own stand over the page, the app's questions over Coo */
+  --layer-under:0; --layer-glow:1; --layer-panel:2; --layer-coo:3; --layer-top:4; --layer-said:5; --layer-bubble:6; --layer-tools:7; --layer-dialog:20; --layer-banner:30; --layer-camera:90;
+  /* what the panel takes of the right where it stands beside Coo (app/edges.js), and the width that leaves Coo */
+  --side:var(--safe-right); --stage:calc(100vw - var(--side) - var(--safe-left)); --free:calc(100vw - var(--edge-left) - max(var(--edge-right), var(--side) + 12px));
+  /* the view behind Coo: a quiet wall, lighter where Coo stands */
+  --view:#E9E8EA; --view-lit:#F6F5F6;
+  /* the accent as writing: Coo's eyes may be too light to read on paper */
+  --eye-ink:color-mix(in srgb, var(--skin-eye) 54%, var(--text));
+  /* what stands by a row of words: the row's height with its round, and pictures half as eager to grow as the words */
+  --row:calc(22px + 22px * var(--text-scale)); --icon:calc(.5 + .5 * var(--text-scale));
   --press:color-mix(in srgb, var(--text) 7%, transparent);
   --lit:color-mix(in srgb, var(--skin-eye) 14%, var(--surface));
 }
+:root[data-theme="dark"]{--view:#111317; --view-lit:#1E2127}
 html, body{overscroll-behavior:none; background:var(--surface)}
-body.app{font-size:15px; -webkit-tap-highlight-color:transparent; touch-action:manipulation; overflow:hidden}
+body.app{font-size:var(--type-body); -webkit-tap-highlight-color:transparent; touch-action:manipulation; overflow:hidden}
 button, input, textarea{font:inherit; color:inherit}
 button{cursor:pointer}
 button:focus-visible, input:focus-visible{outline:2px solid var(--skin-eye); outline-offset:2px}
 .app svg{display:block}
 [hidden]{display:none !important}
+/* only for who has the page read aloud; shown when a keyboard gets there */
+.unseen:not(:focus-visible){position:absolute; width:1px; height:1px; margin:-1px; padding:0; border:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+button.unseen:focus-visible{pointer-events:auto; height:var(--tap); padding:0 var(--space-4); border:0; border-radius:var(--round-xl); background:var(--surface)}
 
-/* ---------- the view behind Coo ---------- */
-#wall{position:fixed; inset:0; overflow:hidden; touch-action:none; background:#A9DEE2}
-:root[data-theme="dark"] #wall{background:#123A56}
-#sea{position:absolute; left:0; top:0; pointer-events:none}
-.swell{--w:760px; position:absolute; left:calc(var(--w) * -1); width:calc(100% + var(--w)); height:190px; pointer-events:none; background:repeat-x 0 0 / var(--w) 100% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 190' preserveAspectRatio='none'%3E%3Cpath d='M0 26C130 2 250 2 380 26S630 50 760 26V190H0Z' fill='%23148da8' opacity='.1'/%3E%3Cpath d='M0 26C130 2 250 2 380 26S630 50 760 26' fill='none' stroke='%23fff' stroke-opacity='.34' stroke-width='1.3'/%3E%3C/svg%3E"); animation:swell 40s linear infinite; mask-image:linear-gradient(#000 30%, transparent); -webkit-mask-image:linear-gradient(#000 30%, transparent)}
-.s1{top:60%} .s2{--w:980px; top:73%; animation-duration:56s; animation-direction:reverse}
-:root[data-theme="dark"] .swell{opacity:.4}
-@keyframes swell{to{transform:translateX(var(--w))}}
+/* ---------- the view behind Coo: no colour of its own, so that whatever Coo wears stands out from it ---------- */
+#wall{position:fixed; inset:0; overflow:hidden; touch-action:none; background:radial-gradient(ellipse 85% 60% at calc(var(--safe-left) + var(--stage) / 2) 58%, var(--view-lit), var(--view)) var(--view)}
 /* the light Coopanion puts round the pointer near Coo: here while Coo's buttons are out */
-#glow{position:fixed; left:0; top:0; z-index:1; width:440px; height:440px; margin:-220px 0 0 -220px; border-radius:50%; background:radial-gradient(closest-side, color-mix(in srgb, var(--skin-eye) 34%, transparent), transparent); opacity:0; transition:opacity var(--motion-slow); pointer-events:none}
+#glow{position:fixed; left:0; top:0; z-index:var(--layer-glow); width:440px; height:440px; margin:-220px 0 0 -220px; border-radius:50%; background:radial-gradient(closest-side, color-mix(in srgb, var(--skin-eye) 34%, transparent), transparent); opacity:0; transition:opacity var(--motion-slow); pointer-events:none}
 #glow.on{opacity:1}
-body.app .stage{z-index:3; pointer-events:none}
+/* Coo walks between the sides the system or a cut-out takes (stage.js) */
+body.app .stage{left:var(--safe-left); right:var(--side); z-index:var(--layer-coo); pointer-events:none}
 
-/* ---------- the top: the computer, only when something is up with it ---------- */
-#top{position:fixed; inset:0 0 auto; z-index:4; display:flex; justify-content:center; padding:calc(var(--safe-top) + 10px) 12px 0; pointer-events:none}
-#top > button{margin-bottom:-60px}
-#btnLink{pointer-events:auto; display:flex; align-items:center; gap:8px; height:44px; padding:0 17px; border:0; border-radius:19px; background:color-mix(in srgb, var(--surface) 88%, transparent); font-size:14.5px; font-weight:600}
-#btnLink.paused{color:var(--warn)}
-#btnLink .spin{margin:0}
-.spin{display:inline-block; width:13px; height:13px; margin-right:8px; vertical-align:-2px; border-radius:50%; border:2px solid var(--line); border-top-color:var(--skin-eye); animation:spin .8s linear infinite}
+/* ---------- the top: the ways to dressing and the settings ---------- */
+#top{position:fixed; inset:0 0 auto; z-index:var(--layer-top); display:flex; justify-content:flex-end; padding:var(--edge-top) var(--edge-right) 0 var(--edge-left); pointer-events:none}
+body.wide #top{justify-content:flex-start; padding-top:max(var(--edge-top), calc(var(--safe-top) + 16px)); padding-left:max(var(--edge-left), calc(18px + var(--safe-left)))}
+#forCoo{position:absolute; left:calc(var(--safe-left) + var(--stage) / 2 - 60px); top:calc(var(--safe-top) + 10px)}
+#places{display:flex; gap:10px}
+#places button{pointer-events:auto; display:grid; place-items:center; width:var(--tap); height:var(--tap); padding:0; border:0; border-radius:50%; background:color-mix(in srgb, var(--surface) 86%, transparent); color:var(--text); transition:color var(--motion-fast), background-color var(--motion-fast)}
+:root[data-theme="dark"] #panel{box-shadow:0 0 0 1px var(--line)}
+:root[data-theme="dark"] #places button{background:color-mix(in srgb, var(--text) 13%, var(--view))}
+#places button:active{background:var(--surface)}
+#places svg{width:22px; height:22px}
+#places{transition:opacity var(--motion-fast), visibility var(--motion-fast)} body.covered #places{opacity:0; visibility:hidden}
+#places button[aria-current]{ color:var(--skin-eye)}
+.spin{display:inline-block; flex:none; width:13px; height:13px; margin-right:8px; vertical-align:-2px; border-radius:50%; border:2px solid var(--line); border-top-color:var(--skin-eye); animation:spin .8s linear infinite}
 
-/* ---------- the floor ---------- */
-#panel{position:fixed; left:0; right:0; top:100%; z-index:2; display:flex; flex-direction:column; background:var(--surface); border-top:1px solid var(--line); overflow:hidden}
+/* ---------- the panel: the floor, or what stands beside Coo ---------- */
+#panel{--in-l:calc(var(--edge-left) - var(--safe-left)); --in-r:calc(var(--edge-right) - var(--safe-right)); position:fixed; left:0; right:0; top:100%; z-index:var(--layer-panel); display:flex; flex-direction:column; padding:0 var(--safe-right) 0 var(--safe-left); background:var(--surface); border-radius:20px 20px 0 0; overflow:hidden}
+body.wide #panel{--in-l:14px; left:auto; width:var(--side); padding:calc(var(--edge-top) + 4px) var(--safe-right) 0 0; border-radius:20px 0 0 20px}
+body.wide .grab{display:none}
 .grab{flex:none; display:grid; place-items:center; width:100%; height:20px; padding:0; border:0; background:none; touch-action:none}
 .grab i{width:36px; height:4px; border-radius:2px; background:var(--line)}
 .grab:active i{background:var(--muted)}
 #pages{flex:1; min-height:0; position:relative}
 .page{position:absolute; inset:0; display:none; flex-direction:column; min-height:0}
-#panel[data-page="chat"] .page[data-page="chat"], #panel[data-page="dress"] .page[data-page="dress"], #panel[data-page="settings"] .page[data-page="settings"], #panel[data-page="connect"] .page[data-page="connect"]{display:flex}
+#panel[data-page="chat"] .page[data-page="chat"], #panel[data-page="dress"] .page[data-page="dress"], #panel[data-page="settings"] .page[data-page="settings"], #panel[data-page="connect"] .page[data-page="connect"], body.wide #panel[data-page="talk"] .page[data-page="chat"]{display:flex}
+/* where nothing stands under a page, the gesture strip does */
+#panel:is([data-page="dress"], [data-page="settings"], [data-page="connect"]) #pages{margin-bottom:var(--safe-bottom)}
 
-/* what the person can say: the answers Coo offers, then the bar to write in */
-#answers{flex:none; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; padding:2px 14px 10px}
-.answer{min-height:44px; padding:9px 17px; border:0; border-radius:16px 5px 16px 16px; background:var(--said-bg); color:var(--said-ink); font-size:15.5px; line-height:1.4; text-align:left; animation:rise-in var(--motion-base) var(--motion-pop-soft) both; transition:opacity var(--motion-base), transform var(--motion-fast), box-shadow var(--motion-fast)}
-.answer:active{transform:scale(.97)}
-.answer.chosen{box-shadow:inset 0 0 0 1.5px var(--skin-eye)} .answer.dim{opacity:.35}
-#panel:not([data-page="talk"]) #answers, body[data-page="chat"] .bubble.ask{display:none !important}
-#composer{flex:none; display:flex; align-items:flex-end; gap:9px; padding:0 14px 8px}
+/* the last line said, or what is up with the computer */
+#last{flex:none; display:flex; align-items:center; gap:var(--space-2); margin-top:-6px; padding:0 var(--in-r) 0 calc(var(--in-l) - 6px)}
+#btnLast{flex:1; display:flex; align-items:center; gap:9px; min-width:0; min-height:var(--tap); padding:4px 12px; border:0; border-radius:var(--round-m); background:none; font-size:var(--type-side); color:var(--muted); text-align:left}
+#btnLast:active{background:var(--press)}
+#btnLast svg{flex:none; width:calc(18px * var(--icon)); height:calc(18px * var(--icon))}
+#btnLast .spin{margin:0 3px}
+.l-text{flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.l-time{flex:none; font-variant-numeric:tabular-nums; opacity:.8} .l-time:empty{display:none}
+.up .l-text{color:var(--text)}
+#btnLink{flex:none; min-height:var(--tap); padding:0 17px; border:0; border-radius:var(--round-xl); background:var(--skin-ink); color:var(--surface); font-size:var(--type-side); font-weight:600; background-clip:padding-box; border-block:4px solid transparent}
+#panel:not([data-page="talk"]) #last:not(.up), body.wide #last:not(.up), body.typing #last, body.asking #last:not(.up), #panel:is([data-page="dress"], [data-page="settings"], [data-page="connect"]) #last{display:none}
+
+/* what the person can say: the answers to a question, an outline until one is said, then filled as their own words are */
+#answers{flex:none; display:flex; flex-direction:column; padding:0 var(--in-r) 10px var(--in-l)}
+.a-head{flex:none; display:flex; align-items:center; justify-content:space-between; margin:-8px -8px 0 6px; font-size:var(--type-side); color:var(--muted)}
+.a-head button{flex:none; display:grid; place-items:center; width:var(--tap); height:var(--tap); padding:0; border:0; border-radius:50%; background:none; color:inherit}
+.a-head button:active{background:var(--press)}
+.a-head svg{width:calc(19px * var(--icon)); height:calc(19px * var(--icon))}
+.a-list{display:flex; flex-direction:column; gap:var(--space-2); padding-bottom:2px; margin-bottom:-2px; max-height:calc(var(--screen, 100vh) * .42); overflow-y:auto; overscroll-behavior:contain; scrollbar-width:none}
+.answer{flex:none; display:flex; align-items:center; gap:10px; min-height:50px; padding:9px 17px; border:1.5px solid var(--line); border-radius:var(--round-l); background:var(--surface); color:var(--text); font-size:var(--type-main); line-height:1.4; text-align:left; animation:rise-in var(--motion-base) var(--motion-pop-soft) both; transition:opacity var(--motion-base), transform var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast)}
+.answer span{flex:1; min-width:0; overflow-wrap:anywhere; text-wrap:pretty}
+.answer svg{display:none; flex:none; width:calc(20px * var(--icon)); height:calc(20px * var(--icon)); stroke-width:2.6; color:var(--skin-eye)}
+.answer:active{transform:scale(.985); background:var(--press)}
+.answer.chosen{background:var(--said-bg); border-color:transparent; color:var(--said-ink)} .answer.chosen svg{display:block} .answer.dim{opacity:.35}
+body.short #answers{flex-direction:row-reverse; align-items:flex-start; padding-right:calc(var(--in-r) - 8px)}
+body.short:not(.wide) .a-list{max-height:calc(var(--screen, 100vh) * .32)}
+body.short .a-head{margin:0} body.short .a-head span{display:none}
+body.short .a-list{flex:1; min-width:0; flex-flow:row wrap}
+body.short .answer{flex:1 1 auto; min-height:var(--tap); padding:7px 13px}
+#panel:is([data-page="dress"], [data-page="settings"], [data-page="connect"]) #answers, body[data-page="chat"]:not(.wide):not(.short) .bubble.ask{display:none !important}
+#composer{flex:none; display:flex; align-items:flex-end; gap:var(--space-2); padding:0 var(--in-r) var(--edge-bottom) var(--in-l)}
 #panel:not([data-page="talk"]):not([data-page="chat"]) #composer{display:none}
-.c-field{flex:1; min-width:0; border:1.5px solid var(--line); border-radius:23px; background:var(--bg); transition:border-color var(--motion-fast)}
+.c-field{flex:1; min-width:0; border:1.5px solid var(--line); border-radius:var(--round-xl); background:var(--bg); transition:border-color var(--motion-fast)}
 .c-field:focus-within{border-color:var(--skin-eye)}
 .c-row{display:flex; align-items:flex-end; padding-right:4px}
-.c-row textarea{flex:1; min-width:0; height:44px; max-height:118px; padding:11px 0 11px 16px; border:0; outline:0; resize:none; background:none; font-size:16px; line-height:22px; user-select:text; -webkit-user-select:text; scrollbar-width:none}
-.c-row textarea::placeholder{color:color-mix(in srgb, var(--muted) 80%, transparent)}
-.c-in{flex:none; display:grid; place-items:center; width:44px; height:44px; padding:0; border:0; background:none; color:var(--muted)}
-.c-in svg{width:21px; height:21px}
-.c-listen{display:flex; align-items:center; gap:12px; height:43px; padding:0 18px; color:var(--text)}
+.c-row textarea{flex:1; min-width:0; height:calc(22px * var(--text-scale)); max-height:calc(22px * var(--text-scale) * var(--rows, 5)); margin:11px 0; padding:0 0 0 16px; border:0; outline:0; resize:none; background:none; font-size:var(--type-main); line-height:calc(22px * var(--text-scale)); user-select:text; -webkit-user-select:text; scrollbar-width:none}
+.c-row textarea::placeholder{white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+::placeholder{color:var(--muted); opacity:1}
+body.short .c-row{--rows:3}
+.c-in{flex:none; display:grid; place-items:center; width:var(--tap); height:max(var(--tap), var(--row)); padding:0; border:0; background:none; color:var(--muted)}
+.c-in svg{width:calc(21px * var(--icon)); height:calc(21px * var(--icon))}
+.c-listen{display:flex; align-items:center; gap:var(--space-3); min-height:max(var(--tap), var(--row)); padding:0 18px; color:var(--text)}
 .c-listen + .c-thumbs + .c-row{display:none} .c-listen[hidden] + .c-thumbs + .c-row{display:flex}
 .wave{display:flex; align-items:center; gap:3px; height:22px; color:var(--skin-eye)}
 .wave i{width:3px; height:100%; border-radius:2px; background:currentColor; transform:scaleY(.22); animation:wave 1.1s ease-in-out infinite}
 .wave i:nth-child(2){animation-delay:.13s} .wave i:nth-child(3){animation-delay:.3s} .wave i:nth-child(4){animation-delay:.19s} .wave i:nth-child(5){animation-delay:.42s}
 .c-listen.waits .wave i{animation-play-state:paused} .c-listen.waits{color:var(--muted)}
 @keyframes wave{50%{transform:scaleY(1)}}
-.c-main{flex:none; display:grid; place-items:center; width:46px; height:46px; padding:0; border:0; border-radius:50%; background:var(--skin-ink); color:var(--surface); touch-action:none; transition:transform var(--motion-base) var(--motion-pop), background var(--motion-fast), box-shadow var(--motion-base)}
+.c-main{margin-bottom:max(0px, (var(--row) - var(--tap)) / 2); flex:none; display:grid; place-items:center; width:46px; height:46px; padding:0; border:0; border-radius:50%; background:var(--skin-ink); color:var(--surface); touch-action:none; transition:transform var(--motion-base) var(--motion-pop), background var(--motion-fast), box-shadow var(--motion-base)}
 .c-main svg{width:23px; height:23px}
 .c-main:active{transform:scale(.94)}
 .c-main.live{background:var(--skin-eye); color:var(--surface); box-shadow:0 0 0 7px color-mix(in srgb, var(--skin-eye) 22%, transparent)}
 .c-main.live.held{transform:scale(1.18); box-shadow:0 0 0 9px color-mix(in srgb, var(--skin-eye) 22%, transparent), 0 0 0 20px color-mix(in srgb, var(--skin-eye) 10%, transparent)}
 .c-main.live.off{background:var(--muted); box-shadow:0 0 0 9px color-mix(in srgb, var(--muted) 20%, transparent)}
-/* the places of the app, the row of icons under Coo's feet */
-#nav{flex:none; display:flex; padding:0 8px calc(var(--safe-bottom) + 4px)}
-#panel:is([data-page="dress"], [data-page="settings"], [data-page="connect"]) #nav{border-top:1px solid var(--line)}
-#nav button{flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; height:52px; padding:0; border:0; border-radius:14px; background:none; font-size:11.5px; line-height:1.2; color:var(--muted); transition:color var(--motion-fast)}
-#nav button:active{background:var(--press)}
-#nav svg{width:23px; height:23px; stroke-width:1.9}
-#nav button[aria-current="page"]{color:var(--text); font-weight:600}
-#nav button[aria-current="page"] svg{color:var(--skin-eye)}
-body.typing #nav{display:none} body.typing #composer{padding-bottom:10px}
-.c-thumbs{display:flex; gap:8px; padding:9px 11px 0}
-.c-thumbs span{position:relative}
-.c-thumbs img{display:block; width:52px; height:52px; border-radius:10px; object-fit:cover; border:1px solid var(--line)}
+/* the shell takes --safe-bottom away while the keyboard covers it; a floating or a separate keyboard leaves it there */
+.c-thumbs{display:flex; gap:var(--space-2); padding:9px 11px 0}
+.c-thumbs span{position:relative; flex:0 1 52px; min-width:0}
+.c-thumbs img{display:block; width:100%; height:auto; aspect-ratio:1; border-radius:var(--round-s); object-fit:cover; border:1px solid var(--line)}
+.c-wait{display:grid; place-items:center; aspect-ratio:1; border-radius:var(--round-s); border:1px solid var(--line)} .c-wait .spin{margin:0}
 .c-thumbs button{position:absolute; top:-6px; right:-6px; display:grid; place-items:center; width:21px; height:21px; padding:0; border-radius:50%; border:1.5px solid var(--surface); background:var(--text); color:var(--surface)}
 .c-thumbs button svg{width:11px; height:11px; stroke-width:2.6px}
 
 /* ---------- Coo's own: bubbles and the buttons beside it, drawn as on the desktop, sized for a finger ---------- */
-body.app .bubble{z-index:6; max-width:min(330px, calc(100vw - 32px))}
-body.app .bubble.said{z-index:5}
+body.app .bubble{z-index:var(--layer-bubble); max-width:min(330px, var(--free))}
+body.app .bubble.said{z-index:var(--layer-said)}
 body.app .bubble.said:not([hidden]){display:grid; grid-template-columns:auto minmax(0, 1fr)}
 body.app .bubble.said .b-text{grid-column:2}
 body.app .said-mark{grid-column:1; margin:3px 6px 0 -2px}
-.bubble.said .b-hint{grid-column:1 / -1; white-space:nowrap}
-body.app .bubble.ask, body.app .bubble.talk{width:max-content; min-width:0; max-width:min(330px, calc(100vw - 84px))}
-body.app .bubble.talk{width:min(310px, calc(100vw - 72px))}
-body.app .bubble.status{font-size:13.5px; padding:7px 12px}
+.bubble.said.settled .b-text{-webkit-line-clamp:var(--rows, 6); line-clamp:var(--rows, 6)}
+.bubble.said:not(.settled) .b-text{max-height:calc(1.55em * var(--rows, 6)); overflow:hidden}
+.bubble.said .b-hint{grid-column:1 / -1; white-space:nowrap; color:color-mix(in srgb, var(--said-ink) 78%, var(--said-bg))}
+body.app .bubble.ask, body.app .bubble.talk{width:max-content; min-width:0; max-width:min(330px, var(--free))}
+body.app .bubble.talk{width:min(310px, calc(var(--stage) - 72px))}
+body.app .bubble:is(.say, .ask, .talk){border-width:2px; border-radius:20px; padding:11px 16px}
+/* five rows at most, fewer where Coo has little over its head; what does not fit moves up as it is written */
+.bubble:is(.say, .ask, .talk) .b-text{max-height:calc(1.55em * var(--rows, 5)); overflow-y:auto; scrollbar-width:none}
+.bubble.whole .b-text{max-height:none !important}
+.b-all{display:none; min-height:var(--tap); margin:0 -16px -11px; padding:0 16px; border:0; background:none; color:var(--eye-ink); font-size:var(--type-side); font-weight:600; text-align:left}
+body:not(.wide) .bubble.long .b-all{display:block}
+body.app .bubble.talk, body.floating .bubble.ask{--bubble-alpha:1}
+/* its cross stands beside it */
+body.app.floating .bubble.ask{max-width:min(330px, calc(var(--stage) - 62px))}
+.bubble.talk .d-body{max-height:max(120px, calc(var(--most, 999px) - 80px)); overflow-y:auto; scrollbar-width:none}
+/* where there is no room over Coo, beside it: the tail on the side Coo is on */
+body.app .bubble.beside{max-width:min(300px, var(--wide))}
+body.app .bubble:is(.said, .status).beside::before, body.app .bubble:is(.said, .status).beside::after{display:none}
+.bubble.beside::before, .bubble.beside::after{left:-16.5px; bottom:auto; top:calc(var(--tail) - 5.75px); rotate:90deg; transform-origin:center}
+.bubble.beside::after{translate:calc(var(--tail-line, 2px) * 1.4142) 0}
+.bubble.beside.to-left::before, .bubble.beside.to-left::after{left:auto; right:-16.5px; rotate:-90deg}
+.bubble.beside.to-left::after{translate:calc(var(--tail-line, 2px) * -1.4142) 0}
+body.app .bubble.status{font-size:var(--type-hint); padding:7px 12px}
 body.app .b-side{width:32px; left:calc(100% + 7px)}
 body.app .b-close{position:relative; width:32px; height:32px} body.app .b-close::after{content:""; position:absolute; inset:-8px}
-body.app .b-opt{padding:9px 12px; min-height:48px; border-radius:13px}
-body.app .b-opt small{display:block; color:var(--muted); font-size:12.5px; line-height:1.3}
-body.app .d-pill{min-height:44px; padding:0 18px; flex:none; font-size:14px}
-.finds{display:flex; flex-direction:column; gap:7px}
+body.app .b-opt{padding:9px 12px; min-height:48px; border-radius:var(--round-m)}
+body.app .b-opt small{display:block; color:var(--muted); font-size:var(--type-hint); line-height:1.3}
+body.app .d-pill{min-height:var(--tap); padding:0 18px; flex:none; font-size:var(--type-side)}
+body.app .d-pill{padding-block:6px}
+body.app .bubble .d-pill{padding-inline:14px}
+/* a card needs the height of a low window for itself: there is nothing else to say until it is answered */
+body.short.card:not(.wide):not([data-page="chat"]) :is(#last, #composer){display:none}
+.bubble .b-opts{max-height:max(110px, calc(var(--most, 999px) - 90px)); overflow-y:auto; scrollbar-width:none}
+.finds{display:flex; flex-direction:column; gap:var(--space-2)}
 .finds .b-opt{animation:rise-in var(--motion-base) var(--motion-pop-soft) both}
-.code{position:relative; display:grid; grid-template-columns:repeat(6, 1fr); gap:6px}
-.code i{display:grid; place-items:center; height:46px; border-radius:11px; border:1.5px solid var(--line); background:var(--bg); font:600 20px/1 ui-monospace, Consolas, monospace}
-.code input{position:absolute; inset:0 0 auto; height:46px; width:100%; opacity:0; font-size:16px}
+.code{position:relative; display:grid; grid-template-columns:repeat(6, 1fr); gap:var(--space-2)}
+.code i{display:grid; place-items:center; height:calc(26px + 20px * var(--text-scale)); border-radius:var(--round-s); border:1.5px solid var(--line); background:var(--bg); font:600 calc(20px * var(--text-scale))/1 ui-monospace, Consolas, monospace}
+.code input{position:absolute; inset:0 0 auto; height:calc(26px + 20px * var(--text-scale)); width:100%; opacity:0; font-size:var(--type-main)}
 .code:focus-within i.at{border-color:var(--skin-eye)}
-.code small{grid-column:1 / -1; font-size:12.5px; line-height:1.5; color:var(--muted)}
+.code small{grid-column:1 / -1; font-size:var(--type-hint); line-height:1.5; color:var(--muted)}
 .code.shake{animation:field-shake .32s}
-body.app .tools{z-index:7; grid-auto-flow:row; gap:9px}
+body.app .tools{z-index:var(--layer-tools); grid-auto-flow:row; gap:var(--space-2)}
 body.app .tool{width:48px; height:48px}
 body.app .tool svg{width:23px; height:23px}
 body.app .tool.run{color:var(--skin-eye)} body.app .tool.run.paused{color:var(--warn)}
@@ -122,8 +195,8 @@ body.app .tool.run{color:var(--skin-eye)} body.app .tool.run.paused{color:var(--
 @keyframes tool-out{to{transform:scale(.4); opacity:0}}
 
 /* ---------- pages: flat paper, words first ---------- */
-.p-head{flex:none; display:flex; align-items:center; gap:2px; padding:0 10px 2px 20px}
-.p-head h2{flex:1; margin:0; font-size:19px; line-height:1.3; font-weight:600}
+.p-head{flex:none; display:flex; align-items:center; gap:2px; padding:0 max(10px, calc(var(--in-r) - 8px)) 0 20px; margin-top:-4px}
+.p-head h2{flex:1; margin:0; font-size:var(--type-title); line-height:1.3; font-weight:600}
 .p-head button, .p-act{flex:none; display:grid; place-items:center; width:46px; height:46px; padding:0; border:0; border-radius:50%; background:none; color:var(--muted)}
 .p-head button:active, .p-act:active{background:var(--press)}
 .p-head svg, .p-act svg{width:23px; height:23px}
@@ -132,124 +205,129 @@ body.app .tool.run{color:var(--skin-eye)} body.app .tool.run.paused{color:var(--
 /* the sections of the page: a tab scrolls to its own, the page stays one page */
 .p-bar{flex:none; display:flex; align-items:center; padding-right:8px; border-bottom:1px solid var(--line)}
 .tabs{flex:1; min-width:0; display:flex; padding:0 8px; overflow-x:auto; scrollbar-width:none; mask-image:linear-gradient(90deg, #000 calc(100% - 24px), transparent); -webkit-mask-image:linear-gradient(90deg, #000 calc(100% - 24px), transparent)}
-.tabs button{position:relative; flex:none; height:46px; padding:0 12px; border:0; background:none; font-size:14.5px; color:var(--muted); transition:color var(--motion-fast)}
+.tabs button{position:relative; flex:none; min-height:46px; padding:0 12px; border:0; background:none; font-size:var(--type-side); color:var(--muted); transition:color var(--motion-fast)}
 .tabs button[aria-selected="true"]{color:var(--text); font-weight:600}
 .tabs button[aria-selected="true"]::after{content:""; position:absolute; left:16px; right:16px; bottom:0; height:3px; border-radius:2px; background:var(--skin-eye)}
-.p-body{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 20px 24px; scrollbar-width:none; position:relative}
+.p-body{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 20px 30px; scrollbar-width:none; position:relative; mask-image:linear-gradient(#000 calc(100% - 24px), transparent)}
 .p-body::-webkit-scrollbar, .tabs::-webkit-scrollbar, .chat-list::-webkit-scrollbar{display:none}
 .sec{padding:18px 0 14px}
 .sec + .sec{border-top:1px solid var(--line)}
-.sec h3{margin:0 0 8px; font-size:15px; font-weight:600}
+.sec h3{margin:0 0 8px; font-size:var(--type-body); font-weight:600}
 .dress-sheet .sec h3{margin-bottom:12px}
 
 /* a setting: its name, its control, and under them what the choice means */
-.set{display:flex; align-items:center; gap:16px; width:calc(100% + 24px); min-height:52px; margin:0 -12px; padding:7px 12px; border:0; border-radius:12px; background:none; text-align:left; color:var(--text)}
+.set{display:flex; align-items:center; gap:var(--space-4); width:calc(100% + 24px); min-height:52px; margin:0 -12px; padding:7px 12px; border:0; border-radius:var(--round-m); background:none; text-align:left; color:var(--text)}
 button.set:not(:disabled):active{background:var(--press)}
-.set b{font-weight:400; font-size:16px; line-height:1.45}
-.set small{display:block; font-size:13px; line-height:1.5; color:var(--muted)}
+.set b{font-weight:400; font-size:var(--type-main); line-height:1.45}
+.set small{display:block; font-size:var(--type-hint); line-height:1.5; color:var(--muted)}
 .set .w{flex:1; min-width:0}
 .set.stack{display:block; padding-bottom:10px}
 .set.stack > :not(b):not(small){margin-top:7px}
 .set.stack > small{margin-top:7px}
-.set .to{display:flex; align-items:center; gap:3px; max-width:56%; font-size:15.5px; color:var(--muted)}
-.set .to svg{flex:none; width:17px; height:17px; margin-right:-4px; opacity:.7}
-.switch{flex:none; display:block; width:46px; height:27px; border-radius:14px; background:color-mix(in srgb, var(--muted) 34%, var(--surface)); transition:background var(--motion-base)}
+.set .to{display:flex; align-items:center; gap:3px; max-width:56%; margin-right:-4px; overflow-wrap:anywhere; font-size:var(--type-body); color:var(--muted)}
+.set .to svg{flex:none; width:17px; height:17px; opacity:.7}
+.switch{flex:none; display:block; width:46px; height:27px; border-radius:var(--round-xl); background:color-mix(in srgb, var(--muted) 34%, var(--surface)); transition:background var(--motion-base)}
 .switch i{display:block; width:21px; height:21px; margin:3px; border-radius:50%; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,.22); transition:transform var(--motion-base) var(--motion-return)}
 [aria-checked="true"] > .switch{background:var(--skin-eye)}
 [aria-checked="true"] > .switch i{transform:translateX(19px)}
 .set:disabled{cursor:default} .set:disabled .switch{opacity:.45}
-.seg{display:flex; padding:3px; border-radius:13px; background:var(--bg)}
-.seg button{flex:1; min-width:0; height:44px; padding:0 6px; border:0; border-radius:10px; background:none; font-size:15px; white-space:nowrap; color:var(--muted)}
+.seg{display:flex; padding:3px; border-radius:var(--round-m); background:var(--bg)}
+.seg button{flex:1 1 auto; min-width:0; min-height:var(--tap); padding:4px 6px; border:0; border-radius:var(--round-s); background:none; font-size:var(--type-body); line-height:1.25; color:var(--muted)}
 .seg button[aria-checked="true"]{background:var(--surface); color:var(--text); box-shadow:0 1px 3px var(--shadow)}
-.set input.text, .where input.text{min-width:0; width:132px; height:44px; padding:0 13px; border:1.5px solid var(--line); border-radius:11px; background:var(--bg); font-size:16px; outline:0; user-select:text; -webkit-user-select:text}
+.set input.text, .where input.text{min-width:0; width:calc(110px + 22px * var(--text-scale)); min-height:var(--tap); padding:0 13px; border:1.5px solid var(--line); border-radius:var(--round-s); background:var(--bg); font-size:var(--type-main); outline:0; user-select:text; -webkit-user-select:text}
 .set input.text:focus, .where input.text:focus{border-color:var(--skin-eye)}
-.slide{display:grid; grid-template-columns:1fr 46px; align-items:center; gap:14px}
-.slide output{font-size:14px; font-variant-numeric:tabular-nums; text-align:right; color:var(--muted)}
-.slide input{appearance:none; width:100%; height:44px; margin:0; background:linear-gradient(var(--skin-eye), var(--skin-eye)) no-repeat 0 50% / var(--at) 4px, linear-gradient(var(--line), var(--line)) no-repeat 0 50% / 100% 4px}
+.slide{display:grid; grid-template-columns:1fr calc(46px * var(--text-scale)); align-items:center; gap:var(--space-4)}
+.slide output{font-size:var(--type-side); font-variant-numeric:tabular-nums; text-align:right; color:var(--muted)}
+.slide input{appearance:none; width:100%; height:var(--tap); margin:0; background:linear-gradient(var(--skin-eye), var(--skin-eye)) no-repeat 0 50% / var(--at) 4px, linear-gradient(var(--line), var(--line)) no-repeat 0 50% / 100% 4px}
 .slide input::-webkit-slider-thumb{appearance:none; width:26px; height:26px; border-radius:50%; border:0; background:var(--skin-eye); box-shadow:0 1px 4px var(--shadow)}
-.version{margin:6px 0 0; font-size:13px; color:var(--muted)}
+.version{margin:6px 0 0; font-size:var(--type-hint); color:var(--muted)}
 /* the computers */
-.where{display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; column-gap:14px; min-height:52px}
+.where{display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; column-gap:var(--space-4); min-height:52px}
 .where + .where{margin-top:8px}
-.where b{display:block; font-weight:500; font-size:15.5px} .where small{display:block; font-size:13px; color:var(--muted)}
+.where b{display:block; font-weight:500; font-size:var(--type-body)} .where small{display:block; font-size:var(--type-hint); color:var(--muted)}
 .where input.text{width:100%}
-.scan{margin:0; padding:10px 0; font-size:14px; color:var(--muted)}
+form.where{display:flex; flex-wrap:wrap; gap:var(--space-2) var(--space-4)} form.where input.text{flex:1 1 calc(10.6em + 29px)}
+.scan{margin:0; padding:10px 0; font-size:var(--type-side); color:var(--muted)}
 
-/* conversation */
-.chat-list{flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 16px 14px; display:flex; flex-direction:column; gap:11px; scrollbar-width:none; user-select:text; -webkit-user-select:text}
-.chat-time{align-self:center; margin:8px 0 0; font-size:12px; color:var(--muted)}
-.chat-empty{margin:auto; font-size:14.5px; color:var(--muted)}
-.msg{display:flex; flex-direction:column; gap:5px; max-width:84%}
-.msg .line{padding:9px 14px; font-size:15px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; box-shadow:0 1px 2px color-mix(in srgb, var(--text) 6%, transparent), 0 3px 10px -4px color-mix(in srgb, var(--text) 14%, transparent)}
-.msg.me{align-self:flex-end; align-items:flex-end}
-.msg.me .line{background:var(--said-bg); color:var(--said-ink); border-radius:15px 4px 15px 15px}
-.msg.coo{align-self:flex-start; flex-direction:row; align-items:flex-end; gap:8px}
-.msg.coo .line{background:color-mix(in srgb, var(--surface) 50%, var(--bg)); border-radius:4px 15px 15px 15px}
-.mood{flex:none; margin-bottom:4px; padding:0 8px; border:1px solid var(--line); border-radius:999px; font-size:11.5px; line-height:18px; color:var(--muted)}
-.via{display:flex; align-items:center; gap:3px; font-size:11.5px; color:var(--muted)} .via svg{width:13px; height:13px}
-.pics{display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px}
-.pics img{width:120px; height:120px; border-radius:10px; border:1px solid var(--line); object-fit:cover}
-.msg .line.ask{width:min(290px, 78vw); padding:11px 12px 12px}
-.line.ask p{margin:0 2px 10px}
-.line.ask .b-opt{display:block; animation:none; margin-top:6px; background:var(--surface)}
-.line.ask .b-opt:disabled{color:inherit}
-.line.thinking{display:flex; gap:6px; padding:14px 16px}
-.line.thinking i{width:7px; height:7px; border-radius:50%; background:var(--muted); animation:status-think 1.3s ease-in-out infinite}
-.line.thinking i:nth-child(2){animation-delay:.16s} .line.thinking i:nth-child(3){animation-delay:.32s}
-.aside{align-self:center; display:flex; align-items:center; gap:6px; font-size:12.5px; color:var(--muted)}
+/* conversation: Coo's words are the page's own text, the person's stand in a bubble */
+.chat-list{overflow-anchor:none; flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:0 20px 16px; mask-image:linear-gradient(transparent, #000 14px, #000 calc(100% - 10px), transparent); display:flex; flex-direction:column; scrollbar-width:none; user-select:text; -webkit-user-select:text}
+.chat-list > *{flex:none; margin-top:18px}
+.chat-list > .msg.coo + .msg.coo{margin-top:9px} .chat-list > .msg.me + .msg.me{margin-top:7px}
+/* few lines stand by the input bar, where the next one comes */
+.chat-list > :first-child{margin-top:auto; padding-top:6px}
+.chat-time{align-self:center; padding-top:4px; font-size:var(--type-note); color:var(--muted)}
+.chat-empty{margin:auto; font-size:var(--type-side); color:var(--muted)}
+#pages .chat-empty{margin:auto}
+.msg{display:flex; flex-direction:column; gap:var(--space-1)}
+.msg .line{margin:0; font-size:var(--type-main); line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; text-wrap:pretty}
+.msg .line a{color:var(--eye-ink); text-underline-offset:2px}
+.msg.me{align-self:flex-end; align-items:flex-end; max-width:82%}
+.msg.me .line{padding:9px 16px; border-radius:20px; background:var(--said-bg); color:var(--said-ink); line-height:1.5}
+.via{display:flex; align-items:center; gap:3px; font-size:var(--type-note); color:var(--muted)} .via svg{width:13px; height:13px}
+.pics{display:flex; flex-wrap:wrap; gap:var(--space-2)} .me .pics{justify-content:flex-end}
+.pics img{width:120px; height:120px; border-radius:var(--round-s); border:1px solid var(--line); object-fit:cover}
+/* what Coo is doing now */
+.doing{display:flex; align-items:center; gap:5px; font-size:var(--type-side); line-height:1.5; color:var(--muted)}
+.doing i{flex:none; width:6px; height:6px; border-radius:50%; background:var(--skin-eye); animation:status-think 1.3s ease-in-out infinite}
+.doing i:nth-child(2){animation-delay:.16s} .doing i:nth-child(3){animation-delay:.32s; margin-right:5px}
+.aside{align-self:center; display:flex; align-items:center; gap:var(--space-2); font-size:var(--type-hint); color:var(--muted)}
 .aside svg, .steps svg{width:14px; height:14px}
-.steps{align-self:flex-start; font-size:12.5px; color:var(--muted)}
-.steps button{display:flex; align-items:center; gap:7px; min-height:44px; padding:0 8px 0 4px; border:0; background:none}
+.chat-list > .steps{align-self:flex-start; margin:6px 0 -12px -6px; font-size:var(--type-side); color:var(--muted)}
+.steps button{display:flex; align-items:center; gap:var(--space-2); min-height:var(--tap); padding:0 8px 0 4px; border:0; background:none}
 .steps .chev{width:6px; height:6px; margin:0 2px; border-right:1.5px solid; border-bottom:1.5px solid; transform:rotate(-45deg); transition:transform var(--motion-fast)}
 .steps [aria-expanded="true"] .chev{transform:rotate(45deg)}
+.steps li{overflow-wrap:anywhere}
 .steps ol{margin:0; padding:0 0 4px 21px; list-style:none; line-height:1.8}
-.to-bottom{position:absolute; left:50%; bottom:8px; transform:translateX(-50%); padding:7px 15px; border:0; border-radius:22px; min-height:44px; background:var(--surface); box-shadow:0 2px 10px var(--shadow); font-size:14px}
+.to-bottom{position:absolute; left:50%; bottom:8px; transform:translateX(-50%); padding:7px 15px; border:0; border-radius:var(--round-xl); min-height:var(--tap); background:var(--surface); box-shadow:0 2px 10px var(--shadow); font-size:var(--type-side)}
 
 /* dressing: pictures to pick from; the one worn has the accent's line and tint */
 .dress-sheet{--swatch-bg:var(--wall)}
-.grid{display:grid; grid-template-columns:repeat(4, 1fr); gap:9px}
+/* four in a row, fewer where the names are written large */
+.grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(max(calc((100% - 24px) / 4), calc(24px + 40px * var(--text-scale))), 1fr)); gap:var(--space-2)}
 .grid.wide{grid-template-columns:repeat(3, 1fr)}
-.opt{display:flex; flex-direction:column; align-items:center; gap:4px; min-width:0; padding:8px 5px 7px; border-radius:12px; border:1.5px solid var(--line); background:var(--surface); transition:border-color var(--motion-fast), background-color var(--motion-fast), transform var(--motion-fast)}
+.opt{display:flex; flex-direction:column; align-items:center; gap:var(--space-1); min-width:0; padding:8px 5px 7px; border-radius:var(--round-m); border:1.5px solid var(--line); background:var(--surface); transition:border-color var(--motion-fast), background-color var(--motion-fast), transform var(--motion-fast)}
 .opt:active{transform:scale(.96)}
 .opt[aria-pressed="true"]{border-color:var(--skin-eye); background:var(--lit)}
-.opt svg, .opt img{width:100%; max-width:68px; aspect-ratio:1; border-radius:9px; background:var(--swatch-bg); object-fit:cover}
-.opt span{width:100%; font-size:12.5px; line-height:1.3; text-align:center; overflow-wrap:anywhere}
+.opt svg, .opt img{width:100%; max-width:68px; aspect-ratio:1; border-radius:var(--round-s); background:var(--swatch-bg); object-fit:cover}
+.opt span{width:100%; font-size:var(--type-hint); line-height:1.3; text-align:center; overflow-wrap:anywhere}
 .opt.import{border-style:dashed} .opt.import svg{fill:none; stroke:var(--muted); stroke-width:1.8; stroke-linecap:round}
 .opt .dot-pick{width:28px; height:28px; margin:8px 0 3px; border-radius:50%}
 .swatch svg{--skin-ink:var(--sl-ink); --skin-eye:var(--sl-eye)}
 :root[data-theme="dark"] .swatch svg{--skin-ink:var(--sd-ink); --skin-eye:var(--sd-eye)}
 
 /* the app's own questions (importing a pack) */
-.ask-sheet{position:fixed; inset:0; z-index:20; display:grid; place-items:center; padding:28px; background:rgba(15,12,22,.42); animation:fade var(--motion-base)}
-.ask-sheet > div{width:min(330px, 100%); padding:20px 20px 16px; border-radius:16px; background:var(--surface); text-align:center; animation:rise-in var(--motion-slow) var(--motion-pop-soft)}
-.ask-sheet h3{margin:0 0 6px; font-size:17px}
-.ask-sheet p{margin:0 0 4px; font-size:14px; line-height:1.6; color:var(--muted); white-space:pre-line; overflow-wrap:anywhere}
-.ask-sheet img{width:104px; height:104px; margin-bottom:10px; border-radius:12px; background:var(--wall); object-fit:cover}
-.ask-sheet .d-row{display:flex; justify-content:center; gap:8px; margin-top:14px}
+.ask-sheet{position:fixed; inset:0; z-index:var(--layer-dialog); display:grid; grid-template-rows:minmax(0, 1fr); place-items:center; padding:calc(28px + var(--safe-top)) calc(28px + var(--safe-right)) calc(28px + var(--safe-bottom)) calc(28px + var(--safe-left)); background:rgba(15,12,22,.42); animation:fade var(--motion-base)}
+.ask-sheet > div{display:flex; flex-direction:column; align-items:center; max-height:100%; outline:0; width:min(330px, 100%); padding:20px 20px 16px; border-radius:var(--round-l); background:var(--surface); text-align:center; animation:rise-in var(--motion-slow) var(--motion-pop-soft)}
+.ask-sheet h3{margin:0 0 6px; font-size:var(--type-title)}
+.ask-sheet p{margin:0 0 4px; font-size:var(--type-side); line-height:1.6; color:var(--muted); white-space:pre-line; overflow-wrap:anywhere; min-height:0; overflow-y:auto}
+.ask-sheet img{flex:0 1 auto; min-height:0; width:104px; height:104px; margin-bottom:10px; border-radius:var(--round-m); background:var(--wall); object-fit:cover}
+.ask-sheet .d-row{flex:none; display:flex; justify-content:center; gap:var(--space-2); margin-top:14px}
+body.short .ask-sheet{padding-block:var(--edge-top) var(--edge-bottom)} body.short .ask-sheet img{width:64px; height:64px}
+.ask-sheet .spin{margin:8px 0 4px; width:18px; height:18px}
 @keyframes fade{from{opacity:0}}
 
 /* ---------- the preview's stand-ins: another app under Coo, and a notification ---------- */
-.other{position:fixed; inset:0; z-index:0; padding:62px 20px; background:#fff; pointer-events:none}
+.other{position:fixed; inset:0; z-index:var(--layer-under); padding:62px 20px; background:#fff; pointer-events:none}
 :root[data-theme="dark"] .other{background:#101215}
 .other i{display:block; height:13px; margin-bottom:15px; border-radius:7px; background:color-mix(in srgb, var(--muted) 16%, transparent)}
-.other i.t{width:56%; height:24px; margin-bottom:26px} .other i.p{height:190px; margin:26px 0; border-radius:14px}
+.other i.t{width:56%; height:24px; margin-bottom:26px} .other i.p{height:190px; margin:26px 0; border-radius:var(--round-m)}
 body.floating #panel, body.floating #top{display:none}
 /* on the phone there is a real app under Coo, and its window is no wider than Coo */
 :root.over, :root.over body{background:none} :root.over #glow{display:none}
-:root body.app.floating #wall{background:none} body.floating #wall > *{display:none}
-.banner{position:fixed; left:10px; right:10px; top:calc(var(--safe-top) + 10px); z-index:30; display:flex; align-items:center; gap:12px; padding:13px 15px; border-radius:20px; background:color-mix(in srgb, var(--surface) 97%, transparent); box-shadow:0 8px 30px rgba(20,16,30,.24); transform:translateY(-140%); transition:transform var(--motion-slow) var(--motion-return); cursor:pointer}
+:root body.app.floating #wall{background:none}
+.banner{position:fixed; left:var(--edge-left); right:var(--edge-right); top:var(--edge-top); z-index:var(--layer-banner); display:flex; align-items:center; gap:var(--space-3); padding:13px 15px; border-radius:var(--round-xl); background:color-mix(in srgb, var(--surface) 97%, transparent); box-shadow:0 8px 30px rgba(20,16,30,.24); transform:translateY(-140%); transition:transform var(--motion-slow) var(--motion-return); cursor:pointer}
 .banner.on{transform:none}
-.banner div{flex:1; min-width:0} .banner b{font-size:14px; font-weight:600} .banner p{margin:1px 0 0; font-size:14px; line-height:1.4}
-.banner time{align-self:flex-start; font-size:12px; color:var(--muted)}
-.banner .face{flex:none; width:40px; height:40px; border-radius:11px; background:var(--wall); overflow:hidden} .banner .face :is(svg, img){width:100%; height:100%; object-fit:cover}
-@media (prefers-reduced-motion: reduce){.banner{transition:none} .swell{animation:none}}
+.banner div{flex:1; min-width:0} .banner b{font-size:var(--type-side); font-weight:600} .banner p{margin:1px 0 0; font-size:var(--type-side); line-height:1.4}
+.banner time{align-self:flex-start; font-size:var(--type-note); color:var(--muted)}
+.banner .face{flex:none; width:40px; height:40px; border-radius:var(--round-s); background:var(--wall); overflow:hidden} .banner .face :is(svg, img){width:100%; height:100%; object-fit:cover}
+@media (prefers-reduced-motion: reduce){.banner{transition:none}}
 
 .dress-sheet .gone{margin-top:12px}
 
 /* the camera, looking for the code on the computer's screen */
-.camera{position:fixed; inset:0; z-index:90; background:#000; color:#fff}
+.camera{position:fixed; inset:0; z-index:var(--layer-camera); background:#000; color:#fff}
 .camera video{width:100%; height:100%; object-fit:cover}
 .camera::after{content:''; position:absolute; left:50%; top:44%; width:min(68vw,300px); aspect-ratio:1; transform:translate(-50%,-50%); border:3px solid #fff; border-radius:28px; box-shadow:0 0 0 100vmax rgb(0 0 0 / .45)}
-.camera p{position:absolute; z-index:1; left:24px; right:24px; bottom:calc(18% + var(--safe-bottom,0px)); margin:0; text-align:center; font-size:15px; line-height:1.6}
-.camera .p-back{position:absolute; z-index:1; left:12px; top:calc(12px + var(--safe-top,0px)); width:48px; height:48px; border-radius:50%; background:rgb(0 0 0 / .4); color:#fff}
+.camera p{position:absolute; z-index:1; left:calc(24px + var(--safe-left,0px)); right:calc(24px + var(--safe-right,0px)); bottom:calc(18% + var(--safe-bottom,0px)); margin:0; text-align:center; font-size:var(--type-body); line-height:1.6}
+.camera .p-back{position:absolute; z-index:1; left:var(--edge-left); top:var(--edge-top); width:48px; height:48px; border-radius:50%; background:rgb(0 0 0 / .4); color:#fff}
 .camera .p-back svg{width:24px; height:24px}

@@ -1,24 +1,31 @@
-/** The app's Chinese text. The other ten languages of Coopanion follow once the screens are settled. */
+/**
+ * All the app says, in Chinese; only start.js has its own, for web views too old to read this. The other ten languages of
+ * Coopanion follow once the screens are settled: whole sentences here, never put together from pieces elsewhere.
+ */
+const LANG = 'zh';
 export const T = {
-  placeholder: '输入想说的话…', ownAnswer: '输入你的回答…', listenOpen: '正在倾听…', listenAnswer: '等 Coo 说完…',
+  /** The name of something that has one in several languages, such as a figure pack. */
+  of: (names) => names?.[LANG] ?? names?.en,
+  placeholder: '输入想说的话…', listenOpen: '正在倾听…', listenAnswer: '等 Coo 说完…',
   nav: { talk: 'Coo', chat: '对话', dress: '装扮', settings: '设置' }, stop: '停止倾听',
   talk: '按住说话，点一下持续倾听', send: '发送', addImage: '添加图片', removeImage: '移除图片',
   listening: '正在倾听…', release: '松开发送 · 上滑取消', cancelTalk: '松开取消', heldBack: '继续后送达',
   dress: '装扮', settings: '设置', close: '关闭', cancel: '取消', ok: '确定',
   // the computer
-  computer: '电脑', current: '已连接的电脑', connectComputer: '连接电脑', connecting: '正在连接…', offline: '未连接', lastOne: '上次的电脑',
+  computer: '电脑', current: '已连接的电脑', connectComputer: '连接电脑', connecting: '正在连接…', offline: '未连接', gone: (name) => `没连上「${name}」`, noComputer: '还没有连接电脑', lastOne: '上次的电脑',
   found: '同一网络中的电脑', scanning: '正在查找…', byAddress: '填写地址', address: '地址', addressHint: '192.168.1.20:17790',
   disconnect: '断开', connect: '连接',
   // what Coo says while there is no computer to speak for it
   hello: '你好呀！我是 Coo，住在你的电脑里，以后这块屏幕的底边也归我啦。', helloBack: '你好，Coo！',
   findMe: '我住在哪台电脑里？', typeAddress: '我来填地址',
   askCode: (name) => `要去「${name}」，把它屏幕上的配对码告诉我。`, codeTitle: '配对码', codeWhere: '在电脑上 Coopanion 的「习惯 → 其他设备」里生成。',
-  scan: '扫码', scanHint: '对准电脑上「习惯 → 其他设备」里的二维码', scanOther: '这不是配对用的二维码', scanDenied: '没有相机权限，扫不了。可以在系统设置里打开，或者填地址。', scanAgain: '再扫一次', scanOld: '这个二维码过期了，在电脑上重新生成一个吧。', scanFar: '扫到了，但连不上那台电脑。确认手机和它在同一个网络里。', close: '关闭',
+  scan: '扫码', scanHint: '对准电脑上「习惯 → 其他设备」里的二维码', scanOther: '这不是配对用的二维码', scanDenied: '没有相机权限，扫不了。可以在系统设置里打开，或者填地址。', scanAgain: '再扫一次', scanOld: '这个二维码过期了，在电脑上重新生成一个吧。', scanFar: '扫到了，但连不上那台电脑。确认手机和它在同一个网络里。',
   paired: '连上啦！想摸、想戳、想拎起来都行。',
-  lost: (name) => `现在连不上「${name}」，这句先留着。`, retry: '再试一次', another: '换一台',
+  lost: (name) => `现在连不上「${name}」，这句先留着。`, lostAlone: '我现在答不了，这句先留着。', unsaid: '现在连不上电脑，你刚才的话先留着，连上了我就看。', retry: '再试一次', another: '换一台',
   // Coo's buttons
   pause: '暂停', resume: '继续', paused: '已暂停', openApp: '打开 CooLink', hide: '隐藏',
   // conversation
+  you: (text) => `你：${text}`, choose: '选一个，或者直接说', chooseOnly: '选一个', notNow: '先不答', showAll: '看全部',
   thinking: '正在思考…', toBottom: '回到底部', empty: '还没有和 Coo 说过话。',
   voice: '语音', images: (n) => `图片 ×${n}`, steps: (n) => `完成了 ${n} 项操作`,
   touch: { poke: '你戳了 Coo 一下', pet: '你摸了摸 Coo', throw: '你把 Coo 拎起来甩了出去', drop: '你把 Coo 拎起来换了个地方', crash: 'Coo 重重落地，摔晕了一会儿' },
@@ -38,7 +45,11 @@ export const T = {
   mayNotify: '你不在这儿的时候，我有话想说就发通知，行吗？', notifyYes: '发吧', notifyNo: '先不用', notifyDenied: '系统没有允许。在手机的系统设置里打开 CooLink 的通知。',
   removePack: (name) => `删除「${name}」`, removePackText: '这部手机上的这个形象会被删除，要用时再导入。', removeGo: '删除',
   worn: (name) => `你将 Coo 更换为「${name}」`,
-  today: '今天', yesterday: '昨天',
+  today: '今天', yesterday: '昨天', now: '现在', monthDay: (m, d) => `${m} 月 ${d} 日`, seconds: (n) => `${n} 秒`,
+  // pictures to send
+  picture: '图片', pictureFailed: '图片读不出来', pictureFailedText: (n) => `${n > 1 ? `有 ${n} 张` : '这张'}的格式这部手机打不开。先在相册里另存为 JPEG，或者截一张图再发。`,
+  // for who has the screen read aloud
+  handle: '调整高度', pokeCoo: '戳一下 Coo', petCoo: '摸摸 Coo', cooButtons: 'Coo 旁边的按钮', connectTo: (name) => `连接「${name}」`,
   // dressing
   figure: '形象', size: '大小', palette: '配色', head: '头顶', side: '配件', glasses: '眼镜', neck: '颈饰', import: '导入', saved: '已收藏', save: '收藏', version: '版本',
   importTitle: '导入形象包', importReading: '正在读取…', importNone: '没有找到形象包', importNoneText: (n) => `所选压缩文件往下 ${n} 层内没有 figure.json。`,
@@ -47,9 +58,9 @@ export const T = {
   importPreview: '预览版不能导入，安装版可以。',
   // settings, in the words of Coopanion's 「习惯」 page
   behavior: '行为与互动', bubbles: '气泡', display: '显示与声音', away: '离开 CooLink 时', pauseCoo: '暂停 Coo', pauseHint: '暂停时说的话，继续后送达。',
-  roam: '走动', roams: { free: '常走动', calm: '多待着', off: '不乱动' },
+  roam: '走动', roamIs: (v) => `走动：${v}`, roams: { free: '常走动', calm: '多待着', off: '不乱动' },
   wake: '回应模式', wakes: { none: '安静', poke: '默认', all: '积极' }, wakeHints: { none: '互动先记录，等你说话时一并回应', poke: '只有被戳的时候才回应', all: '所有互动都会回应' },
-  callMe: '称呼', callMeHint: 'Coo 会用这个名字称呼你，电脑上也一起改变。',
+  callMe: '称呼', callMeNone: '伙伴', callMeHint: 'Coo 会用这个名字称呼你，电脑上也一起改变。', callMeAlone: 'Coo 会用这个名字称呼你。',
   fontSize: '字体尺寸', fontSample: '气泡里的字现在这么大。',
   cua: '电脑操作', cuaHint: '打开后，Coo 会观察电脑屏幕、操作鼠标和键盘。', cuaFirst: '第一次打开前，要在电脑上看过风险说明并确认。',
   night: '夜间模式', sound: '播放音效', vibrate: '触感反馈', vibrateHint: '摸到、拎起、落地时轻轻震动。',

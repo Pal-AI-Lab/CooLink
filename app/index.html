@@ -10,12 +10,13 @@
 </head>
 <body class="app" data-page="talk">
 <div id="other" class="other" hidden></div>
-<div id="wall"><canvas id="sea"></canvas><i class="swell s1"></i><i class="swell s2"></i></div>
+<div id="wall"></div>
 <div id="glow"></div>
-<!-- the floor Coo stands on: a page once pulled up, the answers to a question, the input bar and the tabs -->
+<!-- the floor Coo stands on, or in a wide window what stands beside it: a page once pulled up, the last line said, the answers to a question, the input bar -->
 <section id="panel" data-page="talk">
-  <button class="grab" type="button" aria-label="调整高度"><i></i></button>
+  <button class="grab" type="button"><i></i></button>
   <div id="pages"></div>
+  <div id="last"><button id="btnLast" type="button"></button><button id="btnLink" type="button" hidden></button></div>
   <div id="answers" hidden></div>
   <form id="composer">
     <div class="c-field">
@@ -23,21 +24,22 @@
       <div class="c-thumbs" id="thumbs" hidden></div>
       <div class="c-row">
         <textarea id="text" rows="1" enterkeyhint="send" autocomplete="off"></textarea>
-        <button class="c-in" type="button" id="btnImage" aria-label="添加图片"></button>
+        <button class="c-in" type="button" id="btnImage"></button>
       </div>
     </div>
     <button class="c-main" type="button" id="btnMain"></button>
     <input type="file" id="imageFile" accept="image/*" multiple hidden>
   </form>
-  <nav id="nav"></nav>
 </section>
 <!-- the body (its shadow and particles too), run by its figure pack in a sandboxed frame (/web/body-host.js) -->
 <div class="stage" id="stage"><div class="figure-layer" id="figureLayer"></div></div>
-<header id="top"><button id="btnLink" type="button" hidden></button></header>
+<header id="top"><h1 class="unseen">CooLink</h1><div id="forCoo" role="group"></div><nav id="places"></nav></header>
 <div class="tools" id="toolsL" hidden></div><div class="tools" id="toolsR" hidden></div>
 <div class="bubble heard said" id="said" hidden></div>
-<div class="bubble" id="bubble" role="status" aria-live="polite" hidden></div>
+<div class="bubble" id="bubble" hidden></div>
+<!-- what Coo says, whole: in the bubble it is typed out letter by letter -->
+<div class="unseen" id="aloud" role="status" aria-live="polite"></div>
 <div id="banner" class="banner" hidden></div>
-<script type="module" src="/app/main.js"></script>
+<script src="/app/start.js"></script>
 </body>
 </html>

@@ -1,21 +1,27 @@
 /**
- * What stands at the bottom of the screen and Coo stands on: the answers, the input bar and the tabs, or a page pulled up
- * behind them. Its top edge moves on a spring and follows the finger. Three heights: `base` (no page), `mid`, and `full`,
- * which leaves a strip for a small Coo.
+ * What the person reads and writes on. In a narrow window it stands at the bottom and Coo stands on it: the last line said,
+ * the answers and the input bar, or a page pulled up behind them. Its top edge moves on a spring and follows the finger.
+ * Three heights: `base` (no page), `mid`, and `full`, which leaves a strip for a small Coo.
+ *
+ * In a wide window (edges.js) it stands beside Coo from top to bottom and nothing is pulled: the conversation is always
+ * there, and another page takes its place.
  *
  * A page is dragged by its handle or by itself, as sheets are on a phone: pulled down from its top it goes down, pushed up
  * from the middle height it grows before it scrolls.
  */
-const STRIP = 132, K = 300, C = 2 * Math.sqrt(K) * .86, SLOP = 6;
+import { edges, tier } from './edges.js';
+
+const STRIP = 84, K = 300, C = 2 * Math.sqrt(K) * .86, SLOP = 6;
 /** The middle height, a share of the screen: dressing leaves Coo room to be looked at, settings are for reading. */
-const MID = { chat: .66, dress: .64, settings: .72, connect: .64 };
+const MID = { chat: .64, dress: .6, settings: .7, connect: .64 };
+/** Below this the middle height would leave neither the page nor Coo enough. */
+const LOW = 560;
 
 export function createPanel({ el, grab, pages, foot, onChange }) {
   let page = 'talk', detent = 'base', y = innerHeight, v = 0, drag = null, height = innerHeight;
-  const safeTop = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
   const baseH = () => grab.offsetHeight + foot.reduce((n, x) => n + x.offsetHeight, 0);
-  const heightOf = (d) => (d === 'base' ? baseH() : d === 'mid' ? Math.round(height * MID[page === 'talk' ? 'chat' : page]) : height - STRIP - safeTop());
-  const target = () => height - heightOf(detent);
+  const heightOf = (d) => (d === 'base' ? baseH() : d === 'mid' && height >= LOW ? Math.round(height * MID[page === 'talk' ? 'chat' : page]) : height - STRIP + 8 - edges.in.top);
+  const target = () => (tier.wide ? 0 : height - heightOf(detent));
 
   function show(next, at = next === 'talk' ? 'base' : 'mid') {
     page = next; detent = at;
@@ -49,7 +55,7 @@ export function createPanel({ el, grab, pages, foot, onChange }) {
   grab.addEventListener('pointercancel', drop);
 
   let touch = null;
-  pages.addEventListener('touchstart', (e) => { const p = e.touches[0]; touch = e.touches.length === 1 ? { x: p.clientX, y: p.clientY, scroller: e.target.closest('.scroll'), whose: null } : null; }, { passive: true });
+  pages.addEventListener('touchstart', (e) => { const p = e.touches[0]; touch = e.touches.length === 1 && !tier.wide ? { x: p.clientX, y: p.clientY, scroller: e.target.closest('.scroll'), whose: null } : null; }, { passive: true });
   pages.addEventListener('touchmove', (e) => {
     if (!touch) return;
     const p = e.touches[0], dx = p.clientX - touch.x, dy = p.clientY - touch.y;
@@ -70,14 +76,16 @@ export function createPanel({ el, grab, pages, foot, onChange }) {
   return {
     get page() { return page; },
     get detent() { return detent; },
-    /** The top edge now, in screen pixels: Coo's floor. */
+    /** The conversation can be read. */
+    get chatting() { return page === 'chat' || (tier.wide && page === 'talk'); },
+    /** The top edge now, in screen pixels: Coo's floor in a narrow window. */
     get y() { return y; },
     show,
     /** The height left above the keyboard. */
-    setHeight(h) { height = h; },
+    setHeight(h) { height = h; el.style.setProperty('--screen', `${h}px`); },
     step(dt) {
       const to = target();
-      if (!drag) {
+      if (tier.wide) { drag = null; y = to; v = 0; } else if (!drag) {
         if (Math.abs(to - y) < .4 && Math.abs(v) < 4) { y = to; v = 0; } else { v += (K * (to - y) - C * v) * dt; y += v * dt; }
       }
       const top = Math.round(y * 2) / 2;
