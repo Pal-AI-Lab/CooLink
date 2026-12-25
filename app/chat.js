@@ -34,13 +34,13 @@ export function createChat({ onLast }) {
 
   let atEnd = true;
   const nearEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-  const toEnd = (smooth) => list.scrollTo({ top: list.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
-  /** The line at the top of what is in sight, and how far from the top it stands. */
+  /** The line at the top of what is in sight and how far from the top it stands; how wide the list was, and how far down, when last seen. */
   let read = null, wide = 0, at = 0;
+  const toEnd = (smooth) => { list.scrollTo({ top: list.scrollHeight, behavior: smooth ? 'smooth' : 'instant' }); if (!smooth) at = list.scrollTop; };
   const under = () => { const top = list.getBoundingClientRect().top; for (const n of list.children) { const r = n.getBoundingClientRect(); if (r.bottom > top) return { n, y: r.top - top }; } return null; };
   list.addEventListener('scroll', () => {
     // the browser's own doing as the lines break anew: put right below
-    if (list.clientWidth !== wide) return;
+    if (wide && list.clientWidth !== wide) return;
     const up = list.scrollTop < at;
     at = list.scrollTop; read = under(); jump.hidden = nearEnd();
     // on its way down to the end it is as good as there

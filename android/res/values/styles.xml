@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <color name="sky">#A9DCF2</color>
+  <!-- the wall behind Coo (--view, app/style.css), until the page is there -->
+  <color name="wall">#E9E8EA</color>
   <color name="coo">#1B1724</color>
   <style name="App" parent="@android:style/Theme.Material.Light.NoActionBar">
-    <item name="android:windowBackground">@color/sky</item>
+    <item name="android:windowBackground">@color/wall</item>
     <item name="android:colorAccent">#00A870</item>
   </style>
 </resources>

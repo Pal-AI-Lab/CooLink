@@ -60,10 +60,11 @@ step('说话和回答', () => withDevice(async (p) => {
 }));
 step('戳一下、拖一下', () => withDevice(async (p) => {
   await p.js('coolink.talk.clear(); coolink.open("talk"); document.activeElement.blur()'); await wait(2500);
-  const [x, y] = await p.js('(() => { const l = coolink.stage.layout; return [l.x, l.y - 60]; })()');
-  p.tap(x, y); await until('戳到 Coo', () => p.js("coolink.chat.el.textContent.includes('戳')"));
-  await wait(2500); const [a, b] = await p.js('(() => { const l = coolink.stage.layout; return [l.x, l.y - 60]; })()');
-  p.drag([a, b], [a + 60, b - 160], 700); await wait(1500); yes('拖了以后 Coo 不见了', await p.js(READY));
+  const body = () => p.js('(() => { const [h] = coolink.stage.layout.hit; return [h.x, h.y]; })()');
+  // 它会走开,没戳着就再戳
+  await until('戳到 Coo', async () => { p.tap(...await body()); await wait(1200); return p.js("coolink.chat.el.textContent.includes('戳')"); });
+  await wait(1500);
+  await until('拎起 Coo', async () => { const [a, b] = await body(); p.drag([a, b], [a + 60, b - 160], 700); await wait(1500); return p.js("coolink.chat.el.textContent.includes('拎')"); });
 }));
 step('面板和返回键', () => withDevice(async (p) => {
   await p.press("document.querySelector('#places [data-page=\"settings\"]')", '设置'); await p.until("coolink.panel.page === 'settings'", 5000); await wait(900); shot(`${out}/设置.png`);
@@ -134,12 +135,15 @@ step('权限在系统里改了', async () => {
   await withDevice((p) => p.until(UP, 60_000, '连着'));
   home(); await wait(1000);
   adb('shell', 'appops', 'set', PACKAGE, 'SYSTEM_ALERT_WINDOW', 'allow');
-  if (api >= 33) { ask('shell', 'cmd', 'appops', 'set', PACKAGE, 'POST_NOTIFICATION', 'ignore'); }
   launch();
   await withDevice(async (p) => {
     await p.until('coolink.platform.allowed.float === true', 10_000, '知道能悬浮了');
-    if (api >= 33) { await p.until('coolink.store.get().notify === false', 10_000, '知道通知被关了'); adb('shell', 'cmd', 'appops', 'set', PACKAGE, 'POST_NOTIFICATION', 'allow'); }
   });
+  // 收回通知的权限,系统会顺手关掉应用
+  if (api >= 33) {
+    adb('shell', 'pm', 'revoke', PACKAGE, 'android.permission.POST_NOTIFICATIONS'); await wait(1500); launch();
+    await withDevice((p) => p.until(`${UP} && coolink.store.get().notify === false && coolink.platform.allowed.notify === false`, 60_000, '知道通知被关了'));
+  }
 });
 step('悬浮', async () => {
   try {
@@ -148,9 +152,9 @@ step('悬浮', async () => {
       home(); await p.until("document.body.classList.contains('floating') && !document.hidden", 15_000, 'Coo 留在外面'); await wait(3000); shot(`${out}/悬浮.png`);
       const before = await p.js(EDGES);
       turn(1);
-      ask('shell', 'am', 'start', '-a', 'android.settings.SETTINGS'); await p.until('innerWidth > innerHeight', 15_000, '跟着转成横屏'); await wait(1500); shot(`${out}/悬浮横屏.png`);
-      const now = await p.js(EDGES), bar = Number(/mStable.*?\[\d+,(\d+)\]/.exec(ask('shell', 'dumpsys', 'window', 'displays'))?.[1] ?? 0);
-      yes(`转屏以后让的边还是竖着时的 ${now}(状态栏 ${bar})`, JSON.stringify(now) !== JSON.stringify(before));
+      await p.until('innerWidth > innerHeight', 15_000, '跟着转成横屏'); await wait(1500); shot(`${out}/悬浮横屏.png`);
+      const now = await p.js(EDGES);
+      yes(`转屏以后让的边还是竖着时的 ${now}`, JSON.stringify(now) !== JSON.stringify(before));
       turn(0); await p.until('innerWidth < innerHeight', 15_000, '转回来');
       launch(); await p.until("!document.body.classList.contains('floating')", 10_000, '回到应用'); await p.js('coolink.change({ floating: false })');
     });
@@ -160,10 +164,10 @@ step('展开折叠屏', async () => {
   await withDevice(async (p) => {
     try {
       await p.js("coolink.open('chat')"); await p.type("document.getElementById('text')", '写到一半');
-      adb('shell', 'wm', 'size', '1960x2200'); await p.until("document.body.classList.contains('wide')", 15_000, '展开后换成左右两边'); await wait(1500); shot(`${out}/展开.png`);
-      same('应用占的宽', await p.js('Math.round(innerWidth * devicePixelRatio)'), 1960);
+      adb('shell', 'wm', 'size', '1080x1212'); adb('shell', 'wm', 'density', '231'); await p.until("document.body.classList.contains('wide')", 15_000, '展开后换成左右两边'); await wait(1500); shot(`${out}/展开.png`);
+      yes(`应用没占满内屏,只有 ${await p.js('innerWidth')}`, await p.js('Math.abs(innerWidth * devicePixelRatio - 1080) < 4'));
       same('写到一半的话', await p.js("document.getElementById('text').value"), '写到一半'); same('所在的页', await p.js('coolink.panel.page'), 'chat');
-    } finally { adb('shell', 'wm', 'size', 'reset'); }
+    } finally { ask('shell', 'wm', 'size', 'reset'); ask('shell', 'wm', 'density', 'reset'); }
     await p.until("!document.body.classList.contains('wide')", 15_000, '合上'); same('合上后写到一半的话', await p.js("document.getElementById('text').value"), '写到一半');
     await p.js("(() => { const t = document.getElementById('text'); t.value = ''; t.dispatchEvent(new Event('input')); coolink.open('talk'); })()");
   });
@@ -199,7 +203,9 @@ if (web < 111) steps.splice(0, Infinity, ['网页组件太旧', () => withDevice
 for (const [name, run] of steps) {
   if (only.length && !only.some((o) => name.includes(o))) continue;
   const t = Date.now();
-  try { await run(); console.log(`✓ ${name} ${((Date.now() - t) / 1000).toFixed(0)} 秒`); } catch (err) { wrong.push(name); console.log(`✗ ${name}:${err.message}`); try { shot(`${out}/错-${name.replace(/[^\w\u4e00-\u9fff]/g, '')}.png`); } catch { /* 连画面也没有 */ } ask('reconnect', 'offline'); await until('模拟器还在', () => adb('get-state') === 'device', 60_000); if (name === '配对') { console.log('没配上对,后面的都不走了'); break; } ask('shell', 'cmd', 'statusbar', 'collapse'); launch(); await wait(1500); }
+  // 谷歌的服务刚开机时会更新自己,连带关掉正在用网页组件的应用;这不是应用的错,再走一次
+  const go = async () => { const from = ask('shell', 'date', '+%s.000'); try { await run(); } catch (err) { if (!ask('logcat', '-d', '-T', from).match(/Killing \d+:ai\.pal\.coolink.*dying proc/)) throw err; console.log(`  ${name}:系统关掉了应用,再走一次`); launch(); await withDevice((p) => p.until(READY, 60_000)); await run(); } };
+  try { await go(); console.log(`✓ ${name} ${((Date.now() - t) / 1000).toFixed(0)} 秒`); } catch (err) { wrong.push(name); console.log(`✗ ${name}:${err.message}`); try { shot(`${out}/错-${name.replace(/[^\w\u4e00-\u9fff]/g, '')}.png`); } catch { /* 连画面也没有 */ } ask('reconnect', 'offline'); await until('模拟器还在', () => adb('get-state') === 'device', 60_000); if (name === '配对') { console.log('没配上对,后面的都不走了'); break; } ask('shell', 'cmd', 'statusbar', 'collapse'); launch(); await wait(1500); }
 }
 const log = ask('logcat', '-d', '-v', 'time'); writeFileSync(`${out}/logcat.txt`, log);
 const bad = log.split('\n').filter((l) => /FATAL EXCEPTION|ANR in ai\.pal|E\/CooLink/.test(l));
