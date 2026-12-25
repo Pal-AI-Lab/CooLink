@@ -35,10 +35,18 @@ export function createChat({ onLast }) {
   let atEnd = true;
   const nearEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   const toEnd = (smooth) => list.scrollTo({ top: list.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
-  list.addEventListener('scroll', () => { atEnd = jump.hidden = nearEnd(); if (from && list.scrollTop < NEAR) older(); }, { passive: true });
+  /** The line at the top of what is in sight, and how far from the top it stands. */
+  let read = null, wide = 0;
+  const under = () => { const top = list.getBoundingClientRect().top; for (const n of list.children) { const r = n.getBoundingClientRect(); if (r.bottom > top) return { n, y: r.top - top }; } return null; };
+  list.addEventListener('scroll', () => { read = under(); atEnd = jump.hidden = nearEnd(); if (from && list.scrollTop < NEAR) older(); }, { passive: true });
   jump.addEventListener('click', () => toEnd(true));
   // the answers to a question, the keyboard or a fold take from its height: the last line stays in sight
-  new ResizeObserver(() => { if (atEnd) toEnd(false); }).observe(list);
+  // in another width the lines break elsewhere, and the one being read stays
+  new ResizeObserver(() => {
+    const w = list.clientWidth, other = w !== wide && w > 0;
+    if (other) wide = w;
+    if (atEnd) toEnd(false); else if (other && read?.n.isConnected) list.scrollTop += read.n.getBoundingClientRect().top - list.getBoundingClientRect().top - read.y;
+  }).observe(list);
 
   const pics = (m) => (m.images?.length ? `<div class="pics">${m.images.map((u) => `<img src="${u}" alt="${S.picture}">`).join('')}</div>` : '');
   const draw = {

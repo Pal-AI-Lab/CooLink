@@ -472,6 +472,44 @@ async function unfold(ws) {
   await until('开口', () => p.run("coolink.talk.open?.kind === 'say' && coolink.talk.open.i === 0")); await p.size(841, 673); await wait(2500);
   if (await p.run("coolink.talk.open && coolink.talk.open.shown < 5")) p.bad('展开以后话没接着说');
 }
+/** 展开、合上、转屏以后,写到一半的话和光标、所在的页、翻到的位置都还在;展开后面板的边正在中间的折痕上,没有按钮压着它。 */
+async function turned(ws) {
+  const p = await openPage(ws, '开合之间', '?mock', SIZES.phone), at = "(() => { const l = document.querySelector('.chat-list'), top = l.getBoundingClientRect().top; return [...l.querySelectorAll('.line')].find((n) => n.getBoundingClientRect().bottom > top + 4)?.textContent; })()";
+  await p.run("(async () => { const { chat, open } = coolink, t = document.getElementById('text'); chat.fill(Array.from({ length: 50 }, (_, i) => ({ kind: i % 2 ? 'say' : 'user', ts: Date.now(), text: '第 ' + i + ' 句', beats: [{ text: '第 ' + i + ' 句' }] }))); open('chat'); await new Promise((r) => setTimeout(r, 700)); t.focus(); document.execCommand('insertText', false, '写到一半'); t.setSelectionRange(2, 2); document.querySelector('.chat-list').scrollTop = 600; await new Promise((r) => setTimeout(r, 300)); })()");
+  const was = await p.run(at);
+  for (const [w, h] of [[841, 673], [673, 841], [800, 360], SIZES.phone]) {
+    await p.size(w, h); await wait(900);
+    const [text, caret, page, focus, side] = await p.run("(() => { const t = document.getElementById('text'); return [t.value, t.selectionStart, coolink.panel.page, document.activeElement === t, document.getElementById('panel').getBoundingClientRect().left]; })()");
+    if (text !== '写到一半' || caret !== 2 || page !== 'chat' || !focus) p.bad(`${w}×${h}:写着「${text}」,光标在 ${caret},页是 ${page},${focus ? '' : '没'}焦点`);
+    if (await p.run(at) !== was) p.bad(`${w}×${h}:原来看着「${was}」,现在是「${await p.run(at)}」`);
+    if (h > 400 && w > 600) {
+      if (Math.abs(side - w / 2) > 1) p.bad(`${w}×${h}:面板从 ${side} 开始,折痕在 ${w / 2}`);
+      const on = await p.run(`(() => { coolink.buttons.open(); const m = innerWidth / 2, l = [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 2 && r.left < m - 1 && r.right > m + 1 && !b.closest('.unseen, [hidden]'); }).map((b) => b.getAttribute('aria-label') || b.textContent || b.className); coolink.buttons.close(); return l.join(); })()`);
+      if (on) p.bad(`${w}×${h}:折痕上压着「${on}」`);
+    }
+  }
+}
+/** 只用外接键盘和鼠标:Tab 走得到每样东西,看得见焦点在哪;回车发出去,Esc 逐层收;滚轮翻对话,鼠标拖面板。 */
+async function hands(ws) {
+  const p = await openPage(ws, '键盘和鼠标', '?mock', SIZES.phone), CODES = { Tab: 9, Enter: 13, Escape: 27, ArrowRight: 39 };
+  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await p.ask('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: CODES[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); await wait(60); };
+  const mouse = (type, x, y, more = {}) => p.ask('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more });
+  const on = "(() => { const e = document.activeElement; return e === document.body ? '' : (e.getAttribute('aria-label') || e.textContent.trim() || e.id); })()";
+  await p.run('coolink.talk.clear()');
+  const seen = new Set();
+  for (let i = 0; i < 24; i++) { await key('Tab'); const n = await p.run(on); if (n) seen.add(n); if (n && !await p.run("(() => { const e = document.activeElement; return e.matches('textarea, .unseen') || [e, e.querySelector('svg')].some((n) => n && getComputedStyle(n).outlineStyle !== 'none'); })()")) p.bad(`焦点在「${n}」上看不出来`); }
+  for (const want of ['戳', '装扮', '设置', '说']) if (![...seen].some((n) => n.includes(want))) p.bad(`Tab 走不到「${want}」,走到的有 ${[...seen].join('、')}`);
+  await p.run("document.querySelector('#places [data-page=\"settings\"]').focus()"); await key('Enter'); await wait(600);
+  if (await p.run('coolink.panel.page') !== 'settings') p.bad('回车没打开设置');
+  await key('Escape'); await wait(500); if (await p.run('coolink.panel.page') !== 'talk') p.bad('Esc 没收起设置');
+  await p.run("document.getElementById('text').focus()"); await p.ask('Input.insertText', { text: '键盘打的' }); await key('Enter'); await wait(300);
+  if (await p.run("document.getElementById('text').value") || !await p.run("coolink.chat.el.textContent.includes('键盘打的')")) p.bad('回车没发出去');
+  await key('Escape'); await p.run("coolink.talk.clear(); coolink.chat.fill(Array.from({ length: 50 }, (_, i) => ({ kind: 'user', ts: Date.now(), text: '第 ' + i })))"); await wait(400);
+  const y = await p.run('coolink.panel.y'); await mouse('mousePressed', 180, y + 8); for (let i = 1; i <= 10; i++) { await mouse('mouseMoved', 180, y + 8 - i * 26, { buttons: 1 }); await wait(16); } await mouse('mouseReleased', 180, y - 252); await wait(700);
+  if (await p.run('coolink.panel.page') !== 'chat') p.bad('鼠标拉不起对话');
+  const top = await p.run("document.querySelector('.chat-list').scrollTop"); await mouse('mouseWheel', 180, 600, { deltaX: 0, deltaY: -300, button: 'none', buttons: 0 }); await wait(500);
+  if (await p.run("document.querySelector('.chat-list').scrollTop") >= top) p.bad('滚轮翻不动对话');
+}
 /** 输入框藏着的时候(别的页、正在倾听)窗口或字号变了,回来以后字还在框的正中。 */
 async function field(ws) {
   const p = await openPage(ws, '输入框', '?mock', SIZES.phone);
@@ -733,7 +771,7 @@ async function camera(ws) {
     clearInterval(tick); return wrong;
   })()`)) p.bad(w);
 }
-const extra = [bar, steps, bench, fold, sources, plain, holes, old, reconnect, meanwhile, kept, shell, aloud, long, photos, odd, packs, camera, unfold, field, corners];
+const extra = [bar, steps, bench, fold, sources, plain, holes, old, reconnect, meanwhile, kept, shell, aloud, long, photos, odd, packs, camera, unfold, turned, hands, field, corners];
 
 try {
   const { webSocketDebuggerUrl } = await until('浏览器', () => json('/json/version'));
