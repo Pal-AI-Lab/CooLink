@@ -1,5 +1,5 @@
 #!/bin/sh
-# 在云端的 Linux 上开一台安卓模拟器,等到开好:sh scripts/emulator.sh <API> 。用机器自带的 SDK。
+# 在云端的 Linux 上开一台安卓模拟器,等到开好:sh scripts/emulator.sh <API> <画图方式> 。用机器自带的 SDK。
 set -e
 image="system-images;android-$1;google_apis;x86_64"
 bin="$ANDROID_HOME/cmdline-tools/latest/bin"
@@ -14,7 +14,7 @@ say 建
 echo no | "$bin/avdmanager" create avd -n check -k "$image" -d pixel_6 --force | tail -2
 sudo chmod 666 /dev/kvm
 say 开机
-nohup "$ANDROID_HOME/emulator/emulator" -avd check -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu ${GPU:-swiftshader_indirect} > dist/android-check/emulator.log 2>&1 &
+nohup "$ANDROID_HOME/emulator/emulator" -avd check -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu "$2" > dist/android-check/emulator.log 2>&1 &
 pid=$!
 i=0
 until [ "$(timeout 10 $adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do

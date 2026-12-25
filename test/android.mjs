@@ -205,11 +205,12 @@ const wrong = [], only = process.argv.slice(2);
 const web = await withDevice((p) => p.js("Number(/Chrome.(\\d+)/.exec(navigator.userAgent)[1])"));
 console.log(`安卓 API ${api},网页组件 ${web}`);
 if (web < 111) steps.splice(0, Infinity, ['网页组件太旧', () => withDevice(async (p) => { await p.until("!!document.getElementById('tooOld')", 30_000, '说组件太旧'); shot(`${out}/太旧.png`); })]);
+let since = ask('shell', 'date', '+%s.000');
 for (const [name, run] of steps) {
   if (only.length && !only.some((o) => name.includes(o))) continue;
   const t = Date.now();
   // 谷歌的服务刚开机时会更新自己,连带关掉正在用网页组件的应用;这不是应用的错,再走一次
-  const go = async () => { const from = ask('shell', 'date', '+%s.000'); try { await run(); } catch (err) { if (!ask('logcat', '-d', '-T', from).match(/Killing \d+:ai\.pal\.coolink.*dying proc/)) throw err; console.log(`  ${name}:系统关掉了应用,再走一次`); launch(); await withDevice((p) => p.until(READY, 60_000)); await run(); } };
+  const go = async () => { const from = since; since = ask('shell', 'date', '+%s.000'); if (!ask('shell', 'pidof', PACKAGE)) { launch(); await wait(3000); } try { await run(); } catch (err) { if (!ask('logcat', '-d', '-T', from).match(/Killing \d+:ai\.pal\.coolink.*dying proc/)) throw err; console.log(`  ${name}:系统关掉了应用,再走一次`); launch(); await withDevice((p) => p.until(READY, 60_000)); await run(); } };
   try { await go(); console.log(`✓ ${name} ${((Date.now() - t) / 1000).toFixed(0)} 秒`); } catch (err) { wrong.push(name); console.log(`✗ ${name}:${err.message}`); try { shot(`${out}/错-${name.replace(/[^\w\u4e00-\u9fff]/g, '')}.png`); } catch { /* 连画面也没有 */ } ask('reconnect', 'offline'); await until('模拟器还在', () => adb('get-state') === 'device', 60_000); if (name === '配对') { console.log('没配上对,后面的都不走了'); break; } ask('shell', 'cmd', 'statusbar', 'collapse'); launch(); await wait(1500); }
 }
 const log = ask('logcat', '-d', '-v', 'time'); writeFileSync(`${out}/logcat.txt`, log);
