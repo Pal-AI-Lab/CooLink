@@ -85,9 +85,11 @@ export function createChat({ onLast }) {
       runs(); tail();
       if (follow) toEnd(false);
     },
-    /** The whole conversation, in place of what is there. */
+    /** The lines from the `n`th on. */
+    since: (n) => lines.slice(n), get length() { return lines.length; },
+    /** The whole conversation, in place of what is there; lines that stay may be among the new ones. */
     fill(items) {
-      for (const m of lines) for (const u of m.images ?? []) URL.revokeObjectURL(u);
+      for (const m of lines) if (!items.includes(m)) for (const u of m.images ?? []) URL.revokeObjectURL(u);
       lines = [...items]; from = Math.max(0, lines.length - SOME); drawn.clear();
       const all = document.createDocumentFragment();
       if (!lines.length) all.append(node('chat-empty', S.empty));

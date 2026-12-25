@@ -29,7 +29,7 @@ export async function connectShell() {
     ...about,
     secret: { get: (name) => ask('secretGet', { name }), async set(name, value) { const wrong = await ask('secretSet', { name, value }); if (wrong) throw new Error(wrong); } },
     on: (type, fn) => heard.set(type, fn),
-    /** One look at a time: whoever asks during it joins in, and is told at once what it has found. */
+    /** One look at a time: whoever asks during it joins in, and is told at once what it has found. Resolves to what may be in the way of finding any (`S.inTheWay`), or ''. */
     scan(found) {
       if (!looking) {
         const l = looking = { seen: [], tell: new Set() };
@@ -53,6 +53,7 @@ export async function connectShell() {
     /** Whether Coo stands over other apps once the person leaves this one; `floating` says when it does. */
     float: (on) => void ask('float', { on }),
     frame: (r) => void ask('frame', r),
+    settings: () => void ask('settings'),
     openApp: () => void ask('openApp'),
     putAway: () => void ask('putAway'),
     stay: (on, name = '') => void ask('stay', { on, name }).catch(console.error),

@@ -1,16 +1,12 @@
 package ai.pal.coolink;
 
-import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.Insets;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -44,47 +40,18 @@ public final class MainActivity extends Activity {
     setContentView(all);
     body = Body.get(this);
     all.setOnApplyWindowInsetsListener((v, in) -> {
-      Insets bars = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()), keys = in.getInsets(WindowInsets.Type.ime());
-      float d = getResources().getDisplayMetrics().density;
+      int keys = in.getInsets(WindowInsets.Type.ime()).bottom;
       // the page gets shorter by the keyboard, which then covers the gesture bar
-      all.setPadding(0, 0, 0, keys.bottom);
-      String corners = corners(in, d);
-      body.atRest = tell(bars, bars.bottom, corners, d);
-      insets = tell(bars, keys.bottom > 0 ? 0 : bars.bottom, corners, d);
+      all.setPadding(0, 0, 0, keys);
+      insets = Edges.tell(in, keys > 0, getResources().getDisplayMetrics().density);
       tellInsets();
       return WindowInsets.CONSUMED;
     });
   }
-  /** All four sides: lying down, the camera cut-out and the three-button bar are at the left or right. */
-  private static String tell(Insets bars, int bottom, String corners, float d) {
-    return "(s=>{if(!s)return;s.setProperty('--safe-top','" + bars.top / d + "px');s.setProperty('--safe-right','" + bars.right / d + "px');s.setProperty('--safe-bottom','" + bottom / d + "px');s.setProperty('--safe-left','" + bars.left / d + "px');" + corners + "})(document.documentElement?.style);dispatchEvent(new Event('resize'))";
-  }
-  /**
-   * How round the screen's corners are, where they are the window's too. With none reported at all the page keeps its own guess
-   * (style.css): before Android 12 there is no asking, and not reporting a corner is not the same as having a square one.
-   */
-  private static String corners(WindowInsets in, float d) {
-    String[] names = {"top-left", "top-right", "bottom-right", "bottom-left"};
-    int[] round = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? Corners.of(in) : null;
-    StringBuilder js = new StringBuilder();
-    for (int i = 0; i < 4; i++) js.append(round == null ? "s.removeProperty('--corner-" + names[i] + "');" : "s.setProperty('--corner-" + names[i] + "','" + round[i] / d + "px');");
-    return js.toString();
-  }
-  /** Apart from the rest, for Android 11 does not know the class it uses. */
-  @TargetApi(Build.VERSION_CODES.S) private static final class Corners {
-    /** In pixels, clockwise from the top left; null where none is reported. */
-    static int[] of(WindowInsets in) {
-      int[] round = new int[4];
-      boolean any = false;
-      for (int i = 0; i < 4; i++) {
-        RoundedCorner c = in.getRoundedCorner(i); // POSITION_TOP_LEFT is 0, and on clockwise
-        if (c != null) { round[i] = c.getRadius(); any = true; }
-      }
-      return any ? round : null;
-    }
-  }
   void tellInsets() { body.web.evaluateJavascript(insets, null); }
   @Override protected void onStart() { super.onStart(); body.showIn(this, all); colourBars(); body.host.notices.clear(); }
+  // from the system's settings, or from under one of its questions
+  @Override protected void onResume() { super.onResume(); body.host.allowed(); }
   // a file being chosen is still this app's business
   @Override protected void onStop() { super.onStop(); if (picking == null) body.floating.show(); }
   @Override protected void onDestroy() { super.onDestroy(); body.leave(this); }

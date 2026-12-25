@@ -1,13 +1,16 @@
 package ai.pal.coolink;
 
 import android.annotation.SuppressLint;
+import android.content.ComponentCallbacks;
 import android.content.Context;
 import android.content.Intent;
 import android.content.MutableContextWrapper;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
@@ -38,8 +41,6 @@ final class Body {
   WebView web;
   final Host host;
   final Floating floating;
-  /** The system's bars as the page is told of them, with the keyboard away. */
-  String atRest = "";
   /** The page is in its night colours, so the system's icons over it are light. */
   boolean dark;
   private final MutableContextWrapper around;
@@ -53,6 +54,10 @@ final class Body {
     host = new Host(this);
     floating = new Floating(this);
     new Route(app);
+    app.registerComponentCallbacks(new ComponentCallbacks() {
+      @Override public void onConfigurationChanged(Configuration c) { host.wrote(c.fontScale); floating.tellEdges(); }
+      @Override public void onLowMemory() { }
+    });
     web = page();
     web.loadUrl(ORIGIN + "/");
   }
@@ -64,7 +69,7 @@ final class Body {
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
     s.setMediaPlaybackRequiresUserGesture(false);
-    s.setTextZoom(100); // the app has its own size setting
+    s.setTextZoom(100); // the page is told the phone's text size, and lays itself out for it (Host)
     web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
     web.setBackgroundColor(Color.TRANSPARENT); // over another app there is only Coo
     web.setWebChromeClient(new WebChromeClient() {
@@ -81,7 +86,7 @@ final class Body {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return pages.answer(r); }
       // links Coo sends open in the browser
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { if (r.getUrl().toString().startsWith(ORIGIN + "/")) return false; if (r.isForMainFrame()) openOutside(r.getUrl()); return true; }
-      @Override public void onPageFinished(WebView v, String url) { if (shown != null) shown.tellInsets(); else v.evaluateJavascript(atRest, null); }
+      @Override public void onPageFinished(WebView v, String url) { if (shown != null) shown.tellInsets(); else floating.tellEdges(); }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail how) { return again(v, how); }
     });
     return web;
@@ -125,6 +130,8 @@ final class Body {
   }
   void leave(MainActivity a) { if (a == shown) takePage(); }
   void openApp() { app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+  /** The app's own page in the system's settings, where what was refused can still be allowed. */
+  void openSettings() { app.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
   void openOutside(Uri url) {
     if (!"http".equals(url.getScheme()) && !"https".equals(url.getScheme())) return;
     try { app.startActivity(new Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { Log.w(TAG, "no browser", e); }

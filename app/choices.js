@@ -54,8 +54,18 @@ export function createChoices({ store, stage, talk, sfx, link, platform, buzz, r
   async function allowNotify() {
     const ok = await platform.allowNotify();
     apply({ notify: ok }); stay(); redraw();
-    if (!ok) sheet({ title: S.notify, text: S.notifyDenied });
+    if (!ok) sheet({ title: S.notify, text: S.notifyDenied, ok: S.floatGo, go: () => { asking = true; platform.settings(); } });
   }
+  /** The person went from here to the system's settings to allow the notifications. */
+  let asking = false;
+  /** What the system allows, as the person comes back: a switch whose yes was taken away goes off. */
+  function allowed(now) {
+    platform.allowed = now;
+    const p = { ...(saved.notify && !now.notify ? { notify: false } : asking && now.notify ? { notify: true } : {}), ...(saved.floating && !now.float ? { floating: false } : {}) };
+    asking = false;
+    if (Object.keys(p).length) { apply(p); stay(); redraw(); }
+  }
+  platform.on('allowed', allowed);
   /** A setting the person just changed: applied, and shown by Coo at once. */
   function change(p) {
     if (p.notify) { void allowNotify(); return; }
@@ -74,5 +84,5 @@ export function createChoices({ store, stage, talk, sfx, link, platform, buzz, r
     if (p.sound || p.vibrate) stage.do('happy');
     if (p.vibrate) buzz(20);
   }
-  return { apply, change, stay, wearSkin, tryOn, paintLook, sizeText };
+  return { apply, change, stay, wearSkin, tryOn, paintLook, sizeText, allowed };
 }

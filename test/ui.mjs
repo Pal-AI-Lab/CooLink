@@ -35,7 +35,7 @@ if (!only.length) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const [port, debug] = [await freePort(), await freePort()], profile = mkdtempSync(join(tmpdir(), 'coolink-ui-'));
 const server = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), String(port)], { stdio: 'ignore' });
-const chrome = spawn(browser, ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(browser, ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
 const wrong = [], json = async (path, method = 'GET') => (await fetch(`http://127.0.0.1:${debug}${path}`, { method })).json();
 
 /** 一个页面:各自的浏览器环境,记住的东西互不相干。 */
@@ -257,6 +257,19 @@ async function reconnect(ws) {
   if (was !== now) p.bad(`翻到 ${was},重连后跳到 ${now}`);
   if (!last.includes('断着时在电脑上说的')) p.bad(`电脑上说的没补上,最后一句是「${last}」`);
 }
+/** 第一次取对话的时候又说了话:取回来的里面有的不重复,没有的接在后面。 */
+async function meanwhile(ws) {
+  const p = await openPage(ws, '取对话时说话', '?mock', SIZES.phone);
+  const got = await p.run(`(async () => {
+    const { link, chat } = coolink, wait = (ms) => new Promise((r) => setTimeout(r, ms)), at = Date.now(), old = { kind: 'user', ts: at - 3600000, text: '好', images: [] };
+    let give; link.history = () => new Promise((r) => { give = r; }); chat.fill([]);
+    link.setState({ phase: 'offline', computer: { id: '另一台', name: '另一台', address: '1.1.1.1:1' } }); link.setState({ phase: 'connected' }); await wait(200);
+    chat.add({ kind: 'user', ts: Date.now(), text: '取回来的里面有' }); chat.add({ kind: 'user', ts: Date.now(), text: '好' }); link.emit('say', [{ text: '刚说的' }]);
+    give([old, { kind: 'user', ts: at + 5000, text: '取回来的里面有', images: [] }]); await wait(300);
+    return [...chat.el.querySelectorAll('.msg .line')].map((n) => n.textContent).join();
+  })()`);
+  if (got !== '好,取回来的里面有,好,刚说的') p.bad(`对话成了「${got}」`);
+}
 /** 从通知里回答时没连着:先留着,重开也在,连上了只送一次。 */
 async function kept(ws) {
   const p = await openPage(ws, '通知里的回答', '?mock', SIZES.phone);
@@ -277,9 +290,11 @@ const SHELL = `window.asked = []; const real = window.fetch; window.fetch = (u, 
   const n = /^\\/host\\/hello\\?n=(.+)/.exec(u)?.[1]; if (!n) return real(u, ...a);
   const { port1: here, port2 } = new MessageChannel();
   here.onmessage = ({ data }) => { const { id, m } = JSON.parse(data), v = (x) => here.postMessage(JSON.stringify({ id, v: x ?? null })); asked.push(m);
-    if (m === 'about') v({ device: 'x', version: '1', floats: true, over: false, can: { discover: true, secret: true, notify: true } });
-    else if (m === 'scan') { setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'a', name: '甲', address: '1.1.1.1:1' } })), 200); setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'b', name: '乙', address: '1.1.1.2:1' } })), 700); setTimeout(v, 1000); }
+    if (m === 'about') v({ device: 'x', version: '1', textScale: 1.3, allowed: { notify: false, float: true }, over: false, can: { discover: true, secret: true, notify: true } });
+    else if (m === 'scan') { setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'a', name: '甲', address: '1.1.1.1:1' } })), 200); setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'b', name: '乙', address: '1.1.1.2:1' } })), 700); setTimeout(() => v('vpn'), 1000); }
+    else if (m === 'allowNotify') v(false);
     else if (m === 'answers') v([{ askId: '', text: '进程没了时的回答' }]); else v(); };
+  window.tell = (on, d) => port2.onmessage({ data: JSON.stringify({ on, d }) });
   dispatchEvent(new MessageEvent('message', { data: n, ports: [port2] })); return Promise.resolve(new Response('')); };`;
 /** 隔着外壳:两处同时找电脑都找得全,外壳只找一次;应用被关掉时从通知里回的话,页面起来后要得到。 */
 async function shell(ws) {
@@ -292,6 +307,18 @@ async function shell(ws) {
   })()`);
   if (one !== '甲,乙' || two !== '甲,乙') p.bad(`两处同时找电脑,一处找到「${one}」,另一处「${two}」`);
   if (times !== 1) p.bad(`外壳找了 ${times} 次`);
+  for (const w of await p.run(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), { store, platform, change, open } = coolink, bad = [], size = () => getComputedStyle(document.documentElement).getPropertyValue('--text-scale').trim(), sheet = () => document.querySelector('.ask-sheet');
+    if (size() !== '1.3') bad.push('一开始没跟手机的字号,是 ' + size());
+    tell('textScale', 1.7); if (size() !== '1.7') bad.push('手机的字号变了没跟,是 ' + size()); tell('textScale', 1);
+    change({ notify: true }); await wait(300); if (store.get().notify || !sheet()) bad.push('系统不让发通知,没说');
+    asked.length = 0; sheet()?.querySelector('.primary').click(); await wait(300); if (!asked.includes('settings')) bad.push('没去系统设置');
+    tell('allowed', { notify: true, float: true }); if (!store.get().notify) bad.push('在系统设置里允许了,回来通知还关着');
+    store.set({ floating: true }); tell('allowed', { notify: false, float: false }); if (store.get().notify || store.get().floating) bad.push('系统收回了允许,开关还开着');
+    tell('allowed', { notify: true, float: true }); if (store.get().notify) bad.push('没要通知,自己打开了');
+    open('connect'); platform.scan = async () => 'wifi'; open('talk'); open('connect'); await wait(300); if (!document.querySelector('.page.connect').textContent.includes('没有连 Wi-Fi')) bad.push('没找到电脑,没说手机没连 Wi-Fi');
+    return bad;
+  })()`)) p.bad(w);
 }
 /** 在页面里跑:写着字的地方,字出了窗口或露不全的。 */
 const CUT = `(() => {
@@ -706,7 +733,7 @@ async function camera(ws) {
     clearInterval(tick); return wrong;
   })()`)) p.bad(w);
 }
-const extra = [bar, steps, bench, fold, sources, plain, holes, old, reconnect, kept, shell, aloud, long, photos, odd, packs, camera, unfold, field, corners];
+const extra = [bar, steps, bench, fold, sources, plain, holes, old, reconnect, meanwhile, kept, shell, aloud, long, photos, odd, packs, camera, unfold, field, corners];
 
 try {
   const { webSocketDebuggerUrl } = await until('浏览器', () => json('/json/version'));

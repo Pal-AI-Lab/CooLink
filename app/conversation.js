@@ -2,6 +2,18 @@
 import { T as S } from './text.js';
 
 const LOOK_MS = 4000, KEPT_MS = 10_000;
+/** The clocks of phone and computer may differ by this much. */
+const CLOCKS_MS = 60_000;
+
+/** What was said here while the conversation so far was on its way: some of it is in there already, the rest comes after it. */
+function joined(lines, meanwhile) {
+  const words = (m) => m.text ?? m.question ?? m.touch ?? m.steps?.join() ?? m.beats?.map((b) => b.text).join('\n'), last = lines.slice(-2 * meanwhile.length - 20);
+  return [...lines, ...meanwhile.filter((m) => {
+    const i = last.findIndex((l) => l.kind === m.kind && words(l) === words(m) && Math.abs(l.ts - m.ts) < CLOCKS_MS);
+    if (i >= 0) last.splice(i, 1);
+    return i < 0;
+  })];
+}
 
 export function createConversation({ link, stage, talk, chat, panel, composer, platform, store, front, floating, buzz }) {
   const failed = (err) => { console.error(err); link.refresh(); };
@@ -14,7 +26,7 @@ export function createConversation({ link, stage, talk, chat, panel, composer, p
     const whose = () => link.state.computer?.id ?? 'here';
     return looking ??= (async () => {
       if (told === whose()) { for (const m of await link.news()) chat.add(m); return; }
-      while (told !== whose()) { const from = whose(), lines = await link.history(); if (from === whose()) { chat.fill(lines); told = from; } }
+      while (told !== whose()) { const from = whose(), had = chat.length, lines = await link.history(); if (from === whose()) { chat.fill(joined(lines, chat.since(had))); told = from; } }
     })().finally(() => { looking = null; });
   }
   setInterval(async () => { if (panel.chatting && link.state.phase === 'connected' && front()) try { await catchUp(); } catch { /* the next look gets it */ } }, LOOK_MS);

@@ -74,7 +74,7 @@ jobs:
           - looks-外屏 looks-分屏 looks-夜间 looks-大字
           - broken corners unfold old long
           - bar dressing steps bench field talks fold words
-          - sources plain holes reconnect kept shell aloud photos odd packs camera
+          - sources plain holes reconnect meanwhile kept shell aloud photos odd packs camera
           - devices-a
           - devices-b
           - devices-c
@@ -83,7 +83,12 @@ jobs:
         with: { submodules: recursive }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
-      - run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - name: 装安卓用的那两种字体
+        run: |
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-roboto-unhinted
+          mkdir -p ~/.config/fontconfig
+          { echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'; for f in system-ui sans-serif; do echo "<match><test name=\"family\"><string>$f</string></test><edit name=\"family\" mode=\"prepend\" binding=\"strong\"><string>Roboto</string><string>Noto Sans CJK SC</string></edit></match>"; done; echo '</fontconfig>'; } > ~/.config/fontconfig/fonts.conf
+          fc-match system-ui; fc-match system-ui:lang=zh-cn
       - run: npm ci && npm run sync
       - run: AT_ONCE=4 node test/ui.mjs ${{ matrix.part }}
       - uses: actions/upload-artifact@v4

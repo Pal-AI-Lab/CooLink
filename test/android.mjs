@@ -135,7 +135,7 @@ step('权限在系统里改了', async () => {
   if (api >= 33) { adb('shell', 'cmd', 'notification', 'set_allow', PACKAGE); adb('shell', 'cmd', 'appops', 'set', PACKAGE, 'POST_NOTIFICATION', 'ignore'); }
   launch();
   await withDevice(async (p) => {
-    await p.until('coolink.platform.floats === true', 10_000, '知道能悬浮了');
+    await p.until('coolink.platform.allowed.float === true', 10_000, '知道能悬浮了');
     if (api >= 33) { await p.until('coolink.store.get().notify === false', 10_000, '知道通知被关了'); adb('shell', 'cmd', 'appops', 'set', PACKAGE, 'POST_NOTIFICATION', 'allow'); }
   });
 });

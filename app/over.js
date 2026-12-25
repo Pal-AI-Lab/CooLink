@@ -21,8 +21,8 @@ export function createOver({ scripted, stage, panel, talk, buttons, frames, plat
   platform.on('floating', (to) => { set(to); link.presence(front()); });
   /** `floating` turned on: the system has to allow it, on a page of its own settings. */
   async function allow() {
-    const ok = platform.floats || await new Promise((resolve) => sheet({ title: S.floating, text: S.floatAllow, ok: S.floatGo, go: () => resolve(platform.allowFloat()), closed: () => resolve(null) }));
-    if (ok) platform.floats = true;
+    const ok = platform.allowed.float || await new Promise((resolve) => sheet({ title: S.floating, text: S.floatAllow, ok: S.floatGo, go: () => resolve(platform.allowFloat()), closed: () => resolve(null) }));
+    if (ok) platform.allowed.float = true;
     apply({ floating: !!ok }); stay(); redraw();
     if (ok === false) sheet({ title: S.floating, text: S.floatDenied });
   }

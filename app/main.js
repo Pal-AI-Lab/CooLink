@@ -244,8 +244,7 @@ stage.setSize(saved.scale); choices.paintLook();
 chat.fill([]);
 await stage.wear(saved.skin);
 if (panel.page === 'dress') dress.enter();
-// allowed once, and taken back in the system's settings since
-if (saved.floating && !platform.floats) store.set({ floating: false });
+choices.allowed(platform.allowed);
 stay();
 if (platform.over) over.set(true);
 link.start();

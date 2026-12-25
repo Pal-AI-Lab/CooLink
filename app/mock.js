@@ -53,7 +53,7 @@ function createMockEars() {
 export function createMockPlatform({ packs }) {
   const heard = new Map(), home = () => heard.get('floating')?.(false);
   return {
-    ...bare, can: { ...bare.can, notify: true, float: true, packs }, floats: true, ears: createMockEars(),
+    ...bare, can: { ...bare.can, notify: true, float: true, packs }, allowed: { notify: true, float: true }, ears: createMockEars(),
     heard, on: (type, fn) => heard.set(type, fn), allowNotify: async () => true, openApp: home, putAway: home,
     ...devPacks,
   };
@@ -91,7 +91,7 @@ export function createMockLink({ lives = 'computer' } = {}) {
     on(type, fn) { heard.set(type, [...(heard.get(type) ?? []), fn]); return this; },
     lives,
     get state() { return state; },
-    history: async () => HISTORY, news: async () => [], refresh() {}, paired: true, canScan: true,
+    history: async () => HISTORY, news: async () => [], refresh() {}, paired: true, canScan: true, inTheWay: '',
     start() { setTimeout(() => setState({}), 0); }, figure() {}, presence() {}, pause: async (on) => emit('paused', on), change: async () => {},
     look: async (address) => ({ id: address, name: address, address }),
     send(text, { images = [] } = {}) {

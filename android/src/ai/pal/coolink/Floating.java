@@ -1,6 +1,7 @@
 package ai.pal.coolink;
 
 import android.annotation.SuppressLint;
+import android.app.ActivityManager;
 import android.app.KeyguardManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -59,6 +60,8 @@ final class Floating {
   }
 
   boolean allowed() { return Settings.canDrawOverlays(body.app); }
+  /** Phones with little memory have no such window, and no page in their settings to allow it on. */
+  boolean can() { return allowed() || !body.app.getSystemService(ActivityManager.class).isLowRamDevice(); }
   boolean on() { return on; }
   void want(boolean yes) { wanted = yes; if (!yes) hide(); }
 
@@ -72,9 +75,11 @@ final class Floating {
     at.x = at.y = 0; at.width = at.height = 1;
     pane.setVisibility(View.VISIBLE);
     windows.addView(pane, at);
-    body.web.evaluateJavascript(body.atRest, null);
+    tellEdges();
     body.host.emit("floating", true);
   }
+  /** The page is laid out for the whole screen, whose bars and corners change places as it turns or folds. */
+  void tellEdges() { if (on) body.web.evaluateJavascript(Edges.tell(windows.getMaximumWindowMetrics().getWindowInsets(), false, body.app.getResources().getDisplayMetrics().density), null); }
   void hide() {
     if (!on) return;
     on = false;
