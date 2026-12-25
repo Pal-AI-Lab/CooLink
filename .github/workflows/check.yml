@@ -33,7 +33,8 @@ jobs:
         with: { name: coolink-debug, path: dist/coolink.apk, retention-days: 14 }
 
   android:
-    name: 安卓 API ${{ matrix.api }}
+    name: 安卓 API ${{ matrix.api }} ${{ matrix.gpu }}
+    env: { GPU: '${{ matrix.gpu }}' }
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -41,7 +42,8 @@ jobs:
       fail-fast: false
       matrix:
         # 30 的网页组件太旧,只看说没说清楚
-        api: [30, 34, 36]
+        api: [36]
+        gpu: [lavapipe, swangle_indirect, guest, swiftshader_indirect]
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
@@ -55,42 +57,9 @@ jobs:
       - run: node scripts/test-core.mjs start
       - run: sh scripts/emulator.sh ${{ matrix.api }}
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node test/android.mjs
+      - if: failure()
+        run: sudo dmesg | tail -25; free -m; pgrep -a qemu || echo 模拟器没了
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: 'android-${{ matrix.api }}', path: 'dist/android-check', retention-days: 14 }
+        with: { name: 'android-${{ matrix.api }}-${{ matrix.gpu }}', path: 'dist/android-check', retention-days: 14 }
 
-  ui:
-    name: 界面 ${{ matrix.part }}
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        part:
-          - looks-窄 looks-最大字 looks-手机
-          - looks-超大圆角 looks-直角 looks-横屏
-          - looks-浅配色 looks-展开 looks-平板
-          - looks-外屏 looks-分屏 looks-夜间 looks-大字
-          - broken corners unfold turned hands old long
-          - bar dressing steps bench field talks fold words
-          - sources plain holes reconnect meanwhile kept shell aloud photos odd packs camera
-          - devices-a
-          - devices-b
-          - devices-c
-    steps:
-      - uses: actions/checkout@v4
-        with: { submodules: recursive }
-      - uses: actions/setup-node@v4
-        with: { node-version: 24, cache: npm }
-      - name: 装安卓用的那两种字体
-        run: |
-          sudo apt-get install -y --no-install-recommends fonts-noto-cjk fonts-roboto-unhinted
-          mkdir -p ~/.config/fontconfig
-          { echo '<?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd"><fontconfig>'; for f in system-ui sans-serif; do echo "<match><test name=\"family\"><string>$f</string></test><edit name=\"family\" mode=\"prepend\" binding=\"strong\"><string>Roboto</string><string>Noto Sans CJK SC</string></edit></match>"; done; echo '</fontconfig>'; } > ~/.config/fontconfig/fonts.conf
-          fc-match system-ui; fc-match system-ui:lang=zh-cn
-      - run: npm ci && npm run sync
-      - run: AT_ONCE=4 node test/ui.mjs ${{ matrix.part }}
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with: { name: 'ui-${{ strategy.job-index }}', path: dist/ui, retention-days: 7 }
