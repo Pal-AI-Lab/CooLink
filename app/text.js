@@ -35,8 +35,8 @@ export const T = {
   switchedOff: '电脑上把 CooLink 停用了。在 Cortico 的 World 页面启用它，Coo 就会过来。',
   otherPhone: '这台电脑已经换成另一部手机了。想用这部，重新配对一次。', stillTaken: '这台电脑还连着另一部手机。在电脑上把那部手机移除，再连一次。',
   /** What may keep the phone from its computer, as far as the phone can tell (platform.js `scan`). */
-  inTheWay: { wifi: '手机没有连 Wi-Fi。', vpn: '手机开着 VPN，它可能挡住了家里的网络。', failed: '这部手机没能开始查找，把 Wi-Fi 关掉再打开试试。' },
-  foundNone: '没有找到。确认手机和电脑在同一个网络里，电脑上「习惯 → 其他设备」里的开关打开了。', lookAgain: '再找一次',
+  inTheWay: { wifi: '手机没有连 Wi-Fi，先连上电脑所在的网络。', vpn: '手机开着 VPN，它可能挡住了家里的网络，关掉再试试。', failed: '这部手机没能开始查找，把 Wi-Fi 关掉再打开试试。' },
+  foundNone: (why) => `没有找到。${why ?? '确认手机和电脑在同一个网络里，电脑上「习惯 → 其他设备」里的开关打开了。'}`, lookAgain: '再找一次',
   noScan: '在下面填写电脑的地址。', removed: '电脑那边把这部手机移除了，重新配对一下吧。',
   /** Tool steps between two of Coo's lines, as the conversation names them (steps.js); others are left out. */
   step: {

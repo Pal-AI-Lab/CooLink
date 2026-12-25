@@ -32,7 +32,7 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
           if (!cards.isConnected) return;
           wait.remove();
           if (cards.firstChild) return;
-          cards.append(make('p', { className: 'b-hint', textContent: `${S.inTheWay[why] ?? ''}${S.foundNone}` }));
+          cards.append(make('p', { className: 'b-hint', textContent: S.foundNone(S.inTheWay[why]) }));
           row.append(pill(S.lookAgain, 'primary', () => { done(null); find(); }));
         });
       },
