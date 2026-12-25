@@ -40,7 +40,9 @@ export interface Phone {
   ask(q: { askId: string; question: string; options: string[]; own: boolean }): void;
   act(actions: string[]): void;
   status(status: PetStatus | null): void;
-  /** Tool steps between two of Coo's lines, once they are over. */
+  /** Tool steps since Coo's last line, as they come, and the one it is at now. */
+  doing(steps: string[], now: string | null): void;
+  /** Those steps, once they are over. */
   activity(steps: string[], ms: number): void;
   /** The World has been handed its host: the app can ask Core for things. */
   started(host: WorldHost): void;
@@ -201,7 +203,9 @@ export class CoolinkWorld implements World {
   outputTap(): OutputTap { return { silent: true, onEvent: (event) => this.tracker.onEvent(event) }; }
   onRunPhase(phase: RunPhase): void {
     this.tracker.onPhase(phase);
-    this.steps.observe({ ...phase, running: phase.running.filter((n) => !n.startsWith('phone_') && !n.startsWith('pet_say') && !n.startsWith('pet_ask')) }, Date.now());
+    const running = phase.running.filter((n) => !n.startsWith('phone_') && !n.startsWith('pet_say') && !n.startsWith('pet_ask'));
+    this.steps.observe({ ...phase, running }, Date.now());
+    if (this.steps.steps.length) this.phone.doing([...this.steps.steps], running.at(-1) ?? null);
     if (phase.state === 'idle') this.endSteps();
   }
   private endSteps(): void {

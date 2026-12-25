@@ -15,7 +15,8 @@ public final class StayService extends Service {
     if (on) c.startForegroundService(i); else c.stopService(i);
   }
   @Override public int onStartCommand(Intent i, int flags, int id) {
-    Notification n = new Notification.Builder(this, Notices.STAY).setSmallIcon(R.drawable.notice).setContentTitle(getString(R.string.staying, i == null ? "" : i.getStringExtra("name")))
+    String name = i == null ? null : i.getStringExtra("name");
+    Notification n = new Notification.Builder(this, Notices.STAY).setSmallIcon(R.drawable.notice).setContentTitle(name == null || name.isEmpty() ? getString(R.string.channel_stay) : getString(R.string.staying, name))
       .setContentIntent(Notices.open(this)).setOngoing(true).build();
     if (Build.VERSION.SDK_INT >= 34) startForeground(2, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING); else startForeground(2, n);
     // killed with the process, there is no page left to keep

@@ -82,6 +82,8 @@ final class Floating {
     windows.removeViewImmediate(pane);
     body.host.emit("floating", false);
   }
+  /** The page in the window is a new one: a dot again, until it says where Coo is. */
+  void again() { frame(0, 0, 1, 1); }
   /** The part of the screen there is something to see in, in px. */
   void frame(int x, int y, int w, int h) {
     if (!on || (at.x == x && at.y == y && at.width == w && at.height == h)) return;

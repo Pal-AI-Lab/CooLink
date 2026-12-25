@@ -1,6 +1,7 @@
 /**
  * The phone around the page (android/, Host.java): finding computers, hearing, notifications, staying connected, keeping
- * imported figures. Null in a browser. The shell hands the page a message port, which the figures' sandboxes never see.
+ * imported figures and the pairing. Null in a browser. The screens reach it through platform.js. The shell hands the page a
+ * message port, which the figures' sandboxes never see.
  */
 const HOME = 'coolink.localhost';
 
@@ -13,7 +14,7 @@ export async function connectShell() {
     addEventListener('message', take);
     void fetch(`/host/hello?n=${word}`);
   });
-  let last = 0;
+  let last = 0, looking = null;
   const open = new Map(), heard = new Map();
   port.onmessage = ({ data }) => {
     const m = JSON.parse(data);
@@ -26,11 +27,23 @@ export async function connectShell() {
   const pack = async (m, p) => { const wrong = await ask(m, p); if (wrong) throw new Error(wrong); };
   return {
     ...about,
+    secret: { get: (name) => ask('secretGet', { name }), async set(name, value) { const wrong = await ask('secretSet', { name, value }); if (wrong) throw new Error(wrong); } },
     on: (type, fn) => heard.set(type, fn),
-    async scan(found) { heard.set('found', found); await ask('scan'); heard.delete('found'); },
+    /** One look at a time: whoever asks during it joins in, and is told at once what it has found. */
+    scan(found) {
+      if (!looking) {
+        const l = looking = { seen: [], tell: new Set() };
+        heard.set('found', (c) => { l.seen.push(c); for (const f of l.tell) f(c); });
+        l.over = ask('scan').finally(() => { heard.delete('found'); looking = null; });
+      }
+      for (const c of looking.seen) found(c);
+      looking.tell.add(found);
+      return looking.over;
+    },
+    answers: () => ask('answers'),
     /** One line at a time: `words(text)` as they come, then `end(text, why)`, with no text when nothing was made out. */
     ears: {
-      start(on, lang) { heard.set('heard', (d) => (d.final ? on.end(d.text) : on.words(d.text))); heard.set('deaf', (d) => on.end('', d.why)); return ask('listen', { lang }); },
+      start(on) { heard.set('heard', (d) => (d.final ? on.end(d.text) : on.words(d.text))); heard.set('deaf', (d) => on.end('', d.why)); return ask('listen'); },
       enough: () => void ask('heardEnough'), drop: () => void ask('stopListening'),
     },
     bars: (dark) => void ask('bars', { dark }),
@@ -43,7 +56,6 @@ export async function connectShell() {
     openApp: () => void ask('openApp'),
     putAway: () => void ask('putAway'),
     stay: (on, name = '') => void ask('stay', { on, name }).catch(console.error),
-    openLink: (url) => void ask('open', { url }),
     async savePack(entry, files) {
       const { id } = entry;
       await pack('packBegin', { id });

@@ -10,7 +10,7 @@
 - World 在网页里跑，只能从 `cortico/world.ts` 引类型，引值会把 Node 的模块带进来；`describeTools` 从 `cortico/core/describe.ts` 引。
 - `online` 比 World 的 `start` 早到，`start` 之后才算连上。连着但一直没有 `start`，是在电脑上被停用了。
 - `reject`、`code` 是 `world-taken`：这个 World 还记在另一次配对名下。后配对的那台在旧的没连着时接手；旧手机被直接杀掉时 Core 最多 30 秒才发现，所以刚配对完被拒就每 4 秒再连一次，45 秒还不行才提示去电脑上移除。不是刚配对的被拒，就是这部手机被换下来了。
-- 二维码：`cortico-link://<host>:<port>?core=<id>&code=<码>&also=<其余地址>`，`app/scan.js` 读。几个地址同时试，应答的 `id` 要和 `core` 一样。
+- 二维码：`cortico-link://<host>:<port>?core=<id>&code=<码>&also=<其余地址>`，`app/camera.js` 读。几个地址同时试，应答的 `id` 要和 `core` 一样。
 - 收到 `reject`、`code` 是 `token`：这台手机被移除了，回到第一次见面的配对那一步。
 - 换了网络、按广播跟到新地址之前，先用 `POST /api/link/prove` 确认对面是配对过的 Core，再发 token。
 

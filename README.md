@@ -50,16 +50,18 @@ The package is `dist/coolink.apk`, signed with your machine's Android debug key.
 
 Run `npm run dev` and open <http://127.0.0.1:4371/?mock> to see the interface in a browser with scripted answers. Without `?mock` it connects to a real computer.
 
+To work on the interface, use <http://127.0.0.1:4371/preview>: a phone that turns, folds and has a keyboard, with the model, the system's settings and scenes to pick beside it. The screen updates itself when a file in `app/` changes. `npm run check:ui` walks through every state of the screens in 13 windows and keeps screenshots in `dist/ui/`.
+
 | Path | What is in it |
 |---|---|
 | `app/` | The interface: plain ES modules, no framework |
 | `world/` | CooLink's World: the tools, prompt and events it gives Coo. It runs in the page on the phone |
 | `android/` | The Android shell: plain Java, no third-party dependencies |
-| `preview/` | A preview that needs neither a computer nor a phone, built with `npm run build:preview` |
+| `preview/` | The workbench (`workbench.*`), and a preview that needs neither a computer nor a phone, built with `npm run build:preview` |
 | `scripts/`, `test/` | Scripts for building and checking, and a Core to test against |
 | `vendor/coopanion` | Submodule, following Coopanion's `dev/0.3.0` branch |
 
-The documents are in Chinese: [design](docs/design.md), [the Android shell](docs/android.md), and [how it uses Cortico Link](docs/link.md).
+The documents are in Chinese: [architecture](docs/architecture.md), [design](docs/design.md), [the Android shell](docs/android.md), and [how it uses Cortico Link](docs/link.md).
 
 ## Contributing
 

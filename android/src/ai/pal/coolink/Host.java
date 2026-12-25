@@ -13,6 +13,7 @@ import android.webkit.WebMessagePort;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -29,16 +30,20 @@ final class Host {
   final Packs packs;
   final Notices notices;
   private final Body body;
+  private final Secrets secrets;
   private final Ears ears;
   private final Finder finder;
   private final Handler main = new Handler(Looper.getMainLooper());
   private final ExecutorService disk = Executors.newSingleThreadExecutor();
   private WebMessagePort port;
+  /** What was answered in the shade before the page asked for it; null once it has, and hears of each as it comes. */
+  private JSONArray unheard = new JSONArray();
 
   Host(Body body) {
     this.body = body;
     packs = new Packs(body.app.getFilesDir());
     notices = new Notices(body.app);
+    secrets = new Secrets(body.app);
     ears = new Ears(body, this);
     finder = new Finder(body.app);
   }
@@ -48,12 +53,21 @@ final class Host {
     if (n == null) return;
     main.post(() -> {
       WebMessagePort[] pair = body.web.createWebMessageChannel();
-      if (port != null) port.close();
+      gone();
       port = pair[0];
-      port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() { @Override public void onMessage(WebMessagePort p, WebMessage m) { take(m.getData()); } });
+      port.setWebMessageCallback(new WebMessagePort.WebMessageCallback() { @Override public void onMessage(WebMessagePort p, WebMessage m) { if (port == pair[0]) take(m.getData()); } });
       body.web.postWebMessage(new WebMessage(n, new WebMessagePort[]{pair[1]}), Uri.parse(Body.ORIGIN));
     });
   }
+
+  /** That page is no more: a new one starts from nothing, and what the old one asked for is not told to it. */
+  void gone() {
+    if (port != null) try { port.close(); } catch (RuntimeException e) { Log.i(Body.TAG, "its port went with the page"); }
+    port = null;
+    ears.drop();
+    if (unheard == null) unheard = new JSONArray();
+  }
+  void answered(JSONObject d) { if (unheard == null) emit("answered", d); else unheard.put(d); }
 
   void emit(String type, Object d) { main.post(() -> { try { send(new JSONObject().put("on", type).put("d", d == null ? JSONObject.NULL : d)); } catch (JSONException e) { throw new IllegalStateException(e); } }); }
   private void send(JSONObject m) { if (port != null) port.postMessage(new WebMessage(m.toString())); }
@@ -62,7 +76,8 @@ final class Host {
     try {
       JSONObject q = new JSONObject(text), p = q.optJSONObject("p") == null ? new JSONObject() : q.getJSONObject("p");
       int id = q.getInt("id");
-      Answer answer = (v) -> main.post(() -> { try { send(new JSONObject().put("id", id).put("v", v == null ? JSONObject.NULL : v)); } catch (JSONException e) { throw new IllegalStateException(e); } });
+      WebMessagePort asker = port;
+      Answer answer = (v) -> main.post(() -> { try { if (port == asker) send(new JSONObject().put("id", id).put("v", v == null ? JSONObject.NULL : v)); } catch (JSONException e) { throw new IllegalStateException(e); } });
       try { serve(q.getString("m"), p, answer); } catch (IOException | RuntimeException e) { fail(id, e); }
     } catch (JSONException e) { Log.e(Body.TAG, "bad message from the page", e); }
   }
@@ -73,10 +88,13 @@ final class Host {
     switch (what) {
       case "about": {
         String name = Settings.Global.getString(app.getContentResolver(), Settings.Global.DEVICE_NAME);
-        answer.to(new JSONObject().put("device", name == null || name.isEmpty() ? Build.MODEL : name).put("version", version()).put("notify", notices.allowed()).put("hears", ears.can()).put("floats", body.floating.allowed()));
+        answer.to(new JSONObject().put("device", name == null || name.isEmpty() ? Build.MODEL : name).put("version", version()).put("notify", notices.allowed()).put("hears", ears.can()).put("floats", body.floating.allowed()).put("over", body.floating.on())
+          // what the page may offer; a shell without one of these leaves it out (app/platform.js)
+          .put("can", new JSONObject().put("notify", true).put("float", true).put("stay", true).put("discover", true).put("secret", true).put("packs", true)));
         break;
       }
       case "scan": finder.look((c) -> emit("found", c), () -> answer.to(null)); break;
+      case "answers": { JSONArray l = unheard == null ? new JSONArray() : unheard; unheard = null; answer.to(l); break; }
       case "bars": body.dark = p.getBoolean("dark"); if (body.shown() != null) body.shown().colourBars(); answer.to(null); break;
       case "allowNotify": if (notices.allowed()) answer.to(true); else if (body.shown() == null) answer.to(false); else body.shown().askFor("android.permission.POST_NOTIFICATIONS", (ok) -> answer.to(notices.allowed())); break;
       case "allowFloat": if (body.shown() == null) answer.to(false); else body.shown().askToFloat(answer::to); break;
@@ -90,7 +108,8 @@ final class Host {
       case "listen": ears.listen(p.optString("lang", "zh-CN"), answer); break;
       case "heardEnough": ears.enough(); answer.to(null); break;
       case "stopListening": ears.drop(); answer.to(null); break;
-      case "open": body.openOutside(Uri.parse(p.getString("url"))); answer.to(null); break;
+      case "secretGet": disk.execute(() -> { try { answer.to(secrets.get(p.getString("name"))); } catch (JSONException e) { throw new IllegalStateException(e); } }); break;
+      case "secretSet": disk(q(() -> secrets.set(p.getString("name"), p.isNull("value") ? null : p.getString("value"))), answer); break;
       case "packBegin": disk(q(() -> packs.begin(p.getString("id"))), answer); break;
       case "packFile": disk(q(() -> packs.add(p.getString("id"), p.getString("path"), Base64.decode(p.getString("data"), Base64.DEFAULT))), answer); break;
       case "packDone": disk(q(() -> packs.finish(p.getJSONObject("entry").getString("id"), p.getJSONObject("entry").toString())), answer); break;

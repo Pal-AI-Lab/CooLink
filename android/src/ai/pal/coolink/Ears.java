@@ -17,6 +17,8 @@ final class Ears {
   private final Body body;
   private final Host host;
   private SpeechRecognizer on;
+  /** The line asked for last, while the system still asks the person about the microphone; 0 once it is let go of. */
+  private int wanted, lines;
   Ears(Body body, Host host) { this.body = body; this.host = host; }
 
   boolean can() { return SpeechRecognizer.isRecognitionAvailable(body.app); }
@@ -26,7 +28,13 @@ final class Ears {
     if (!can()) { answer.to("none"); return; }
     MainActivity a = body.shown();
     if (a == null) { answer.to("denied"); return; }
-    a.askFor("android.permission.RECORD_AUDIO", (ok) -> { if (ok) { begin(lang); answer.to("ok"); } else answer.to("denied"); });
+    int line = wanted = ++lines;
+    a.askFor("android.permission.RECORD_AUDIO", (ok) -> {
+      if (!ok) { answer.to("denied"); return; }
+      // the button was let go of while the system asked: nobody is speaking any more
+      if (wanted == line) begin(lang); else deaf("nothing");
+      answer.to("ok");
+    });
   }
   private void begin(String lang) {
     drop();
@@ -52,8 +60,8 @@ final class Ears {
       .putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
   }
   /** The person let go of the button: what was said so far is the line. */
-  void enough() { if (on != null) on.stopListening(); }
-  void drop() { SpeechRecognizer r = on; on = null; if (r != null) r.destroy(); }
+  void enough() { wanted = 0; if (on != null) on.stopListening(); }
+  void drop() { wanted = 0; SpeechRecognizer r = on; on = null; if (r != null) r.destroy(); }
 
   private static String best(Bundle b) { List<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); return l == null || l.isEmpty() ? "" : l.get(0).trim(); }
   private void tell(String text, boolean last) { try { host.emit("heard", new JSONObject().put("text", text).put("final", last)); } catch (JSONException e) { throw new IllegalStateException(e); } }

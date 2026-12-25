@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Icon;
 import android.os.Bundle;
+import android.util.Log;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONArray;
@@ -30,6 +31,8 @@ final class Notices {
   private final List<Notification.MessagingStyle.Message> lines = new ArrayList<>();
   private final Person coo;
   private JSONObject last = new JSONObject();
+  /** The question answered last: its buttons can be pressed twice before the shade has redrawn. */
+  private String settled = "";
 
   Notices(Context app) {
     this.app = app;
@@ -53,7 +56,7 @@ final class Notices {
     Notification.Builder n = new Notification.Builder(app, COO).setSmallIcon(R.drawable.notice).setColor(0xFF00A870).setStyle(talk).setAutoCancel(true).setOnlyAlertOnce(quietly)
       .setCategory(Notification.CATEGORY_MESSAGE).setContentIntent(open(app));
     JSONArray options = last.optJSONArray("options");
-    for (int i = 0; options != null && i < options.length(); i++) n.addAction(new Notification.Action.Builder(null, options.optString(i), answered(10 + i, new Intent().putExtra("index", i), PendingIntent.FLAG_IMMUTABLE)).build());
+    for (int i = 0; options != null && i < options.length(); i++) n.addAction(new Notification.Action.Builder(null, options.optString(i), answered(10 + i, new Intent().putExtra("index", i).putExtra("text", options.optString(i)), PendingIntent.FLAG_IMMUTABLE)).build());
     // Android shows three buttons at most; with three options the answer in one's own words is given in the app
     if (options == null || options.length() < 3) n.addAction(new Notification.Action.Builder(null, app.getString(R.string.reply), answered(2, new Intent(), PendingIntent.FLAG_MUTABLE))
       .addRemoteInput(new RemoteInput.Builder(REPLY).setLabel(app.getString(R.string.reply)).build()).setAllowGeneratedReplies(true).build());
@@ -65,19 +68,21 @@ final class Notices {
   /** The person answered from the shade. */
   public static final class Answered extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
-      Body body = Body.here();
-      if (body == null) return;
+      // the system may have ended the app with the notice still up. Answering is a moment when the app may start its service,
+      // and the page, once loaded, sets it right
+      if (Body.here() == null) try { StayService.set(c, true, ""); } catch (RuntimeException e) { Log.w(Body.TAG, "not kept", e); }
+      Body body = Body.get(c);
       Bundle words = RemoteInput.getResultsFromIntent(i);
       Notices self = body.host.notices;
+      String ask = i.getStringExtra("askId"), text = String.valueOf(words == null ? i.getStringExtra("text") : words.getCharSequence(REPLY));
+      if (ask != null && !ask.isEmpty()) { if (ask.equals(self.settled)) return; self.settled = ask; }
       try {
-        JSONObject d = new JSONObject().put("askId", i.getStringExtra("askId"));
-        String text;
-        if (words != null) d.put("text", text = String.valueOf(words.getCharSequence(REPLY)));
-        else { int at = i.getIntExtra("index", 0); d.put("index", at); text = self.last.getJSONArray("options").getString(at); }
+        JSONObject d = new JSONObject().put("askId", ask).put("text", text);
+        if (words == null) d.put("index", i.getIntExtra("index", 0));
         self.last = new JSONObject();
         self.add(text, null);
         self.post(true);
-        body.host.emit("answered", d);
+        body.host.answered(d);
       } catch (JSONException e) { throw new IllegalStateException(e); }
     }
   }

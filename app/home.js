@@ -3,12 +3,12 @@
  * pairing code, and a connection that is gone. As in Coopanion's introduction, one step at a time in Coo's own bubble,
  * and each button is what the person says back.
  */
-import { esc } from './talk.js';
+import { button, esc, make } from './dom.js';
+import { sheet } from './sheet.js';
 import { T as S } from './text.js';
 
-const make = (tag, props) => Object.assign(document.createElement(tag), props);
-const pill = (label, cls, go) => { const n = make('button', { type: 'button', className: `d-pill ${cls}`, textContent: label }); n.addEventListener('click', go); return n; };
-const rowOf = (...nodes) => { const r = make('div', { className: 'd-row' }); r.append(...nodes); return r; };
+const pill = (label, cls, go) => button({ className: `d-pill ${cls}`, textContent: label }, go);
+const rowOf = (...nodes) => make('div', { className: 'd-row' }, ...nodes);
 
 export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, wantNotify, scan }) {
   function firstRun() {
@@ -25,10 +25,11 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
         box.append(cards, wait, row);
         if (!link.canScan) { wait.remove(); cards.append(make('p', { className: 'b-hint', textContent: S.noScan })); return; }
         void link.scan((c) => {
-          const b = make('button', { type: 'button', className: 'b-opt', innerHTML: `<span>${esc(c.name)}<small>${esc(c.address)}</small></span>` });
-          b.addEventListener('click', () => { done(c); pairWith(c); });
-          cards.append(b); sfx.play('pop', 'ui');
+          if (!cards.isConnected) return; // answered, or put away
+          cards.append(button({ className: 'b-opt', innerHTML: `<span>${esc(c.name)}<small>${esc(c.address)}</small></span>` }, () => { done(c); pairWith(c); }));
+          sfx.play('pop', 'ui');
         }).then(() => {
+          if (!cards.isConnected) return;
           wait.remove();
           if (cards.firstChild) return;
           cards.append(make('p', { className: 'b-hint', textContent: S.foundNone }));
@@ -44,17 +45,20 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
       text: S.askCode(computer.name), actions: ['look'],
       build(box, done) {
         const form = make('form', { className: 'code', innerHTML: `<input inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" aria-label="${S.codeTitle}">${'<i></i>'.repeat(6)}<small>${S.codeWhere}</small>` });
-        const input = form.firstChild, cells = [...form.querySelectorAll('i')];
+        const input = form.firstChild, cells = [...form.querySelectorAll('i')], note = form.lastChild;
         const paint = () => cells.forEach((c, i) => { c.textContent = input.value[i] ?? ''; c.classList.toggle('at', i === input.value.length); });
         input.addEventListener('input', async () => {
-          input.value = input.value.replace(/\D/g, ''); paint();
+          if (input.disabled) return;
+          input.value = input.value.normalize('NFKC').replace(/\D/g, ''); paint();
           if (input.value.length < 6) return;
-          input.blur();
+          // looked at once, and not again for what is typed meanwhile
+          input.blur(); input.disabled = true; note.textContent = S.pairing;
           const { ok, why } = await link.pair(computer, input.value);
+          input.disabled = false;
           if (ok) { done(true); fresh = true; link.connect(computer); return; }
           form.classList.add('shake'); setTimeout(() => form.classList.remove('shake'), 340);
           input.value = ''; paint();
-          form.querySelector('small').textContent = why === 'unreachable' ? S.unreachable(computer.name) : why === 'wait' ? S.waitCode : S.wrongCode;
+          note.textContent = why === 'unreachable' ? S.unreachable(computer.name) : why === 'wait' ? S.waitCode : S.wrongCode;
         });
         form.addEventListener('submit', (e) => e.preventDefault());
         paint(); box.append(form);
@@ -62,12 +66,17 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
     });
   }
   /** The code on the computer's screen has it all: which computer, where, and the pairing code. */
+  let scanning = false;
   async function scanned() {
-    const got = await scan();
+    if (scanning) return;
+    scanning = true;
+    const got = await scan().catch((err) => { console.warn(err); return { denied: true }; });
+    scanning = false;
     if (!got) { if (!link.paired) find(); return; }
     if (got.denied) { again(S.scanDenied); return; }
     open('talk');
-    const { ok, why, computer } = await link.pairBy(got);
+    const busy = sheet({ title: S.pairing, plain: true }), { ok, why, computer } = await link.pairBy(got);
+    busy();
     if (ok) { talk.uncard(); fresh = true; link.connect(computer); } else again(why === 'unreachable' ? S.scanFar : why === 'wait' ? S.waitCode : S.scanOld);
   }
   function again(text) {
@@ -90,6 +99,7 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
   }
   /** Something was said and there is no computer to hear it. */
   function lost() {
+    if (link.lives === 'phone') { talk.say([{ text: S.lostAlone, actions: ['stand', 'sad'] }]); return; }
     const { computer } = link.state;
     if (!computer) { find(); return; }
     talk.card({ text: S.lost(computer.name), actions: ['stand', 'sad'], build(box, done) {

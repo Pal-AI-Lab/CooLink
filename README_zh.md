@@ -50,15 +50,18 @@ npm run build:android
 
 `npm run dev` 之后打开 <http://127.0.0.1:4371/?mock>，在浏览器里就能看界面，Coo 的回答是写好的。去掉 `?mock` 会连真的电脑。
 
+调界面用 <http://127.0.0.1:4371/preview>：一台能转屏、折叠、弹键盘的手机，旁边选机型、系统设置和场景，改了 `app/` 里的文件，画面自己更新。`npm run check:ui` 在 13 种窗口里走一遍每一种样子，画面存到 `dist/ui/`。
+
 | 路径 | 内容 |
 |---|---|
 | `app/` | 界面，普通 ES 模块，没有框架 |
 | `world/` | CooLink 的 World：给 Coo 的工具、提示词和事件，在手机的网页里跑 |
 | `android/` | 安卓外壳，纯 Java，没有第三方依赖 |
-| `preview/` | 不需要电脑和手机的界面预览，`npm run build:preview` 打出来 |
+| `preview/` | 调试台（`workbench.*`），和不需要电脑和手机的界面预览，后者用 `npm run build:preview` 打出来 |
 | `scripts/`、`test/` | 构建和检查用的脚本，连测用的 Core |
 | `vendor/coopanion` | 子模块，跟 Coopanion 的 `dev/0.3.0` 分支 |
 
+- [架构](docs/architecture.md)：界面、设备、Coo 的来源怎么分开，iOS 做到哪里，窗口怎么分档。
 - [设计依据](docs/design.md)：界面为什么是这样。加新东西前先看。
 - [安卓外壳](docs/android.md)：做法、试过什么、没试过什么。
 - [Cortico Link 的用法](docs/link.md)：连接、配对、对话记录用到的接口。

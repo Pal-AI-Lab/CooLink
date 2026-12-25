@@ -21,10 +21,10 @@ const withPort = (address) => (/:\d+$/.test(address) ? address : `${address}:${L
 
 /**
  * `phone`: `figure()`, `front()`, `notifies()` as world/world.ts reads them. `keep`: `get()`, `set(v)` for the pairing.
- * `native`: the shell's `scan(found) → Promise`, where there is one.
+ * `platform`: its name and version, and `scan(found) → Promise` where it can find computers.
  */
-export function createLink({ phone, keep, native }) {
-  const APP = { id: 'coolink', name: 'CooLink', version: native?.version || '0.0.0' };
+export function createLink({ phone, keep, platform }) {
+  const APP = { id: 'coolink', name: 'CooLink', version: platform.version || '0.0.0' };
   const heard = new Map();
   const emit = (type, d) => { for (const fn of heard.get(type) ?? []) fn(d); };
   let paired = keep.get();
@@ -41,13 +41,14 @@ export function createLink({ phone, keep, native }) {
     ask: (q) => emit('ask', q),
     act: (actions) => emit('act', actions),
     status: (s) => emit('status', s && { kind: s.kind, text: s.kind === 'think' ? '' : [s.text, s.detail, s.count > 1 ? `×${s.count}` : ''].filter(Boolean).join(' ') }),
-    activity: (steps, ms) => { const named = named_(steps); if (named.length) emit('activity', { steps: named, ms }); },
+    doing: (steps, now) => emit('doing', { steps: told(steps), now: told([now])[0] ?? null }),
+    activity: (steps, ms) => { const mine = told(steps); if (mine.length) emit('activity', { steps: mine, ms }); emit('doing', { steps: [], now: null }); },
     started: (h) => { host = h; up(); void shared(); },
     stopped() { host = null; if (online && body) { setState({ phase: 'connecting' }); clearTimeout(graceTimer); graceTimer = setTimeout(lost, GRACE_MS); } },
   };
   const definition = coolinkDefinition(lent, (w) => { world = w; });
   /** Steps the conversation has a name for; the rest are not told. */
-  const named_ = (steps) => steps.map((s) => S.step[s]).filter(Boolean);
+  const told = (steps) => steps.filter((s) => S.step[s]);
 
   function start() {
     if (!paired || body) return;
@@ -98,8 +99,8 @@ export function createLink({ phone, keep, native }) {
     return res.ok && (await res.json()).proof === want;
   }
   async function relocate() {
-    if (!native?.scan || !paired) return;
-    await native.scan(async (c) => {
+    if (!platform.can.discover || !paired) return;
+    await platform.scan(async (c) => {
       if (!paired || c.id !== paired.computer.id || c.address === paired.computer.address || state.phase === 'connected') return;
       try { if (!await proves(c.address)) return; } catch { return; }
       paired = { ...paired, computer: { ...paired.computer, address: c.address } };
@@ -138,20 +139,20 @@ export function createLink({ phone, keep, native }) {
     for (const { ts, from, item } of lines) {
       const at = { ts, from };
       if (item.kind === 'user') out.push({ ...at, kind: 'user', text: item.text, via: item.via === 'voice' ? 'voice' : from === 'desk' ? 'desk' : 'chat', images: await picturesOf(item.images) });
-      else if (item.kind === 'say') out.push({ ...at, kind: 'say', beats: item.beats.map((b) => ({ text: b.text, mood: b.mood?.zh })) });
-      else if (item.kind === 'ask') { const m = { ...at, kind: 'ask', askId: item.askId, question: item.question, options: item.options, over: true }; asked.set(item.askId, m); out.push(m); } else if (item.kind === 'answer') {
-        const q = asked.get(item.askId), text = item.index === undefined ? item.text : q?.options[item.index];
-        if (q) q.chosen = item.index;
+      else if (item.kind === 'say') out.push({ ...at, kind: 'say', beats: item.beats.map((b) => ({ text: b.text })), images: await picturesOf(item.images) });
+      else if (item.kind === 'ask') { asked.set(item.askId, item.options); out.push({ ...at, kind: 'ask', question: item.question }); } else if (item.kind === 'answer') {
+        const text = item.index === undefined ? item.text : asked.get(item.askId)?.[item.index];
         if (text) out.push({ ...at, kind: 'user', text, via: from === 'desk' ? 'desk' : 'chat', images: [] });
       } else if (item.kind === 'touch' && item.touch) out.push({ ...at, kind: 'touch', touch: item.touch.kind });
-      else if (item.kind === 'figure' && item.figure.kind !== 'failed') out.push({ ...at, kind: 'touch', text: item.figure.kind === 'dress' ? S.dressed : S.worn(item.figure.name.zh ?? '') });
-      else if (item.kind === 'activity') { const steps = named_(item.steps); if (steps.length) out.push({ ...at, kind: 'activity', steps, ms: item.ms }); }
+      else if (item.kind === 'figure' && item.figure.kind !== 'failed') out.push({ ...at, kind: 'touch', text: item.figure.kind === 'dress' ? S.dressed : S.worn(S.of(item.figure.name) ?? '') });
+      else if (item.kind === 'activity') { const steps = told(item.steps); if (steps.length) out.push({ ...at, kind: 'activity', steps, ms: item.ms }); }
     }
     return out;
   }
 
   return {
     on(type, fn) { heard.set(type, [...(heard.get(type) ?? []), fn]); return this; },
+    lives: 'computer',
     get state() { return state; },
     get paired() { return !!paired; },
     start,
@@ -161,8 +162,8 @@ export function createLink({ phone, keep, native }) {
     },
     async disconnect() { await stop(); setState({ phase: 'offline' }); },
     /** Finds computers on the network one by one; resolves when it has listened long enough. */
-    scan: async (found) => { await native?.scan?.((c) => { names.set(c.id, c.name); found(c); }); },
-    canScan: !!native?.scan,
+    scan: async (found) => { await platform.scan((c) => { names.set(c.id, c.name); found(c); }); },
+    canScan: platform.can.discover,
     /** What answers at `address`, or null. */
     async look(address) { try { const i = await (await ask(withPort(address), '/api/link/info')).json(); return { id: i.id, name: names.get(i.id) ?? address.replace(/:\d+$/, ''), address: withPort(address) }; } catch { return null; } },
     /** By the code on the computer's screen (scan.js). It lists every address that computer has, and any one may be a dead end from here. */
@@ -173,7 +174,7 @@ export function createLink({ phone, keep, native }) {
     },
     async pair(computer, code) {
       let res;
-      try { res = await ask(withPort(computer.address), '/api/link/pair', { code, app: APP, device: native?.device ?? 'phone' }); } catch { return { ok: false, why: 'unreachable' }; }
+      try { res = await ask(withPort(computer.address), '/api/link/pair', { code, app: APP, device: platform.device }); } catch { return { ok: false, why: 'unreachable' }; }
       if (!res.ok) return { ok: false, why: res.status === 429 ? 'wait' : 'code' };
       const { token, hub, core } = await res.json();
       await stop();
@@ -188,7 +189,6 @@ export function createLink({ phone, keep, native }) {
     touch: (d) => world?.touch(d.kind),
     figure: (another) => { if (state.phase === 'connected') world?.figureChanged(another); },
     presence(front) { world?.presence(); if (front) body?.retry(); },
-    get paused() { return paused; },
     pause: async (on) => { await api(`/api/run/${on ? 'pause' : 'resume'}`, {}); },
     /** `user`, `wake`, `cua`: on the desktop pet's settings when Core has it, else this World's own. */
     async change(p) {
@@ -200,9 +200,14 @@ export function createLink({ phone, keep, native }) {
     async history() { const { events, latest } = await api('/api/events?archive=1&limit=400'); cursor = latest ?? 0; return drawn(conversation(events)); },
     /** Lines since the last look that were not said on this phone; its own are drawn as they happen. */
     async news() {
-      const { events, latest } = await api(`/api/events?archive=1&from=${cursor + 1}&limit=200`);
-      cursor = Math.max(cursor, latest ?? cursor);
-      return drawn(conversation(events).filter((l) => l.from === 'desk'));
+      const lines = [];
+      for (let more = true; more;) {
+        const { events, latest, hasMore } = await api(`/api/events?archive=1&from=${cursor + 1}&limit=200`);
+        more = !!hasMore && events.length > 0;
+        cursor = Math.max(cursor, more ? events.at(-1).cursor : latest ?? cursor);
+        lines.push(...conversation(events).filter((l) => l.from === 'desk'));
+      }
+      return drawn(lines);
     },
   };
 }
