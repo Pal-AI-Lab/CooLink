@@ -31,6 +31,8 @@ export function createLink({ phone, keep, platform }) {
   /** What the computers announce themselves as, by id. */
   const names = new Map();
   let state = { phase: 'offline', computer: paired?.computer ?? null };
+  /** What the last look for computers says may be in the way (`S.inTheWay`), or ''. */
+  let inTheWay = '';
   let body = null, world = null, host = null, online = false, pairedAt = 0, graceTimer = 0, cursor = 0, paused = null, watch = 0;
   const setState = (s) => { state = { ...state, ...s }; emit('state', state); };
 
@@ -100,7 +102,7 @@ export function createLink({ phone, keep, platform }) {
   }
   async function relocate() {
     if (!platform.can.discover || !paired) return;
-    await platform.scan(async (c) => {
+    inTheWay = await platform.scan(async (c) => {
       if (!paired || c.id !== paired.computer.id || c.address === paired.computer.address || state.phase === 'connected') return;
       try { if (!await proves(c.address)) return; } catch { return; }
       paired = { ...paired, computer: { ...paired.computer, address: c.address } };
@@ -161,8 +163,9 @@ export function createLink({ phone, keep, platform }) {
       emit('pair', computer);
     },
     async disconnect() { await stop(); setState({ phase: 'offline' }); },
-    /** Finds computers on the network one by one; resolves when it has listened long enough. */
-    scan: async (found) => { await platform.scan((c) => { names.set(c.id, c.name); found(c); }); },
+    /** Finds computers on the network one by one; resolves when it has listened long enough, to `inTheWay`. */
+    scan: async (found) => { inTheWay = await platform.scan((c) => { names.set(c.id, c.name); found(c); }); return inTheWay; },
+    get inTheWay() { return inTheWay; },
     canScan: platform.can.discover,
     /** What answers at `address`, or null. */
     async look(address) { try { const i = await (await ask(withPort(address), '/api/link/info')).json(); return { id: i.id, name: names.get(i.id) ?? address.replace(/:\d+$/, ''), address: withPort(address) }; } catch { return null; } },

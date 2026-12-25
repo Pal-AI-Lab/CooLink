@@ -9,14 +9,14 @@
  * 画面存到 dist/ui/,改样式前后各跑一遍,自己对着看。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { crc32 } from 'node:zlib';
 import { LOOKS, RESET, SCENES } from './looks.mjs';
 import { cases } from './devices.mjs';
+import { samplePack } from './pack.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), out = join(root, 'dist/ui');
 const BROWSERS = [process.env.BROWSER_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
@@ -35,7 +35,7 @@ if (!only.length) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const [port, debug] = [await freePort(), await freePort()], profile = mkdtempSync(join(tmpdir(), 'coolink-ui-'));
 const server = spawn(process.execPath, [join(root, 'scripts/serve.mjs'), String(port)], { stdio: 'ignore' });
-const chrome = spawn(browser, ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+const chrome = spawn(browser, ['--headless=new', `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars', '--enable-unsafe-swiftshader', 'about:blank'], { stdio: 'ignore' });
 const wrong = [], json = async (path, method = 'GET') => (await fetch(`http://127.0.0.1:${debug}${path}`, { method })).json();
 
 /** 一个页面:各自的浏览器环境,记住的东西互不相干。 */
@@ -257,6 +257,19 @@ async function reconnect(ws) {
   if (was !== now) p.bad(`翻到 ${was},重连后跳到 ${now}`);
   if (!last.includes('断着时在电脑上说的')) p.bad(`电脑上说的没补上,最后一句是「${last}」`);
 }
+/** 第一次取对话的时候又说了话:取回来的里面有的不重复,没有的接在后面。 */
+async function meanwhile(ws) {
+  const p = await openPage(ws, '取对话时说话', '?mock', SIZES.phone);
+  const got = await p.run(`(async () => {
+    const { link, chat } = coolink, wait = (ms) => new Promise((r) => setTimeout(r, ms)), at = Date.now(), old = { kind: 'user', ts: at - 3600000, text: '好', images: [] };
+    let give; link.history = () => new Promise((r) => { give = r; }); chat.fill([]);
+    link.setState({ phase: 'offline', computer: { id: '另一台', name: '另一台', address: '1.1.1.1:1' } }); link.setState({ phase: 'connected' }); await wait(200);
+    chat.add({ kind: 'user', ts: Date.now(), text: '取回来的里面有' }); chat.add({ kind: 'user', ts: Date.now(), text: '好' }); link.emit('say', [{ text: '刚说的' }]);
+    give([old, { kind: 'user', ts: at + 5000, text: '取回来的里面有', images: [] }]); await wait(300);
+    return [...chat.el.querySelectorAll('.msg .line')].map((n) => n.textContent).join();
+  })()`);
+  if (got !== '好,取回来的里面有,好,刚说的') p.bad(`对话成了「${got}」`);
+}
 /** 从通知里回答时没连着:先留着,重开也在,连上了只送一次。 */
 async function kept(ws) {
   const p = await openPage(ws, '通知里的回答', '?mock', SIZES.phone);
@@ -277,9 +290,11 @@ const SHELL = `window.asked = []; const real = window.fetch; window.fetch = (u, 
   const n = /^\\/host\\/hello\\?n=(.+)/.exec(u)?.[1]; if (!n) return real(u, ...a);
   const { port1: here, port2 } = new MessageChannel();
   here.onmessage = ({ data }) => { const { id, m } = JSON.parse(data), v = (x) => here.postMessage(JSON.stringify({ id, v: x ?? null })); asked.push(m);
-    if (m === 'about') v({ device: 'x', version: '1', floats: true, over: false, can: { discover: true, secret: true, notify: true } });
-    else if (m === 'scan') { setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'a', name: '甲', address: '1.1.1.1:1' } })), 200); setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'b', name: '乙', address: '1.1.1.2:1' } })), 700); setTimeout(v, 1000); }
+    if (m === 'about') v({ device: 'x', version: '1', textScale: 1.3, allowed: { notify: false, float: true }, over: false, can: { discover: true, secret: true, notify: true } });
+    else if (m === 'scan') { setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'a', name: '甲', address: '1.1.1.1:1' } })), 200); setTimeout(() => here.postMessage(JSON.stringify({ on: 'found', d: { id: 'b', name: '乙', address: '1.1.1.2:1' } })), 700); setTimeout(() => v('vpn'), 1000); }
+    else if (m === 'allowNotify') v(false);
     else if (m === 'answers') v([{ askId: '', text: '进程没了时的回答' }]); else v(); };
+  window.tell = (on, d) => port2.onmessage({ data: JSON.stringify({ on, d }) });
   dispatchEvent(new MessageEvent('message', { data: n, ports: [port2] })); return Promise.resolve(new Response('')); };`;
 /** 隔着外壳:两处同时找电脑都找得全,外壳只找一次;应用被关掉时从通知里回的话,页面起来后要得到。 */
 async function shell(ws) {
@@ -292,6 +307,18 @@ async function shell(ws) {
   })()`);
   if (one !== '甲,乙' || two !== '甲,乙') p.bad(`两处同时找电脑,一处找到「${one}」,另一处「${two}」`);
   if (times !== 1) p.bad(`外壳找了 ${times} 次`);
+  for (const w of await p.run(`(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), { store, platform, change, open } = coolink, bad = [], size = () => getComputedStyle(document.documentElement).getPropertyValue('--text-scale').trim(), sheet = () => document.querySelector('.ask-sheet');
+    if (size() !== '1.3') bad.push('一开始没跟手机的字号,是 ' + size());
+    tell('textScale', 1.7); if (size() !== '1.7') bad.push('手机的字号变了没跟,是 ' + size()); tell('textScale', 1);
+    change({ notify: true }); await wait(300); if (store.get().notify || !sheet()) bad.push('系统不让发通知,没说');
+    asked.length = 0; sheet()?.querySelector('.primary').click(); await wait(300); if (!asked.includes('settings')) bad.push('没去系统设置');
+    tell('allowed', { notify: true, float: true }); if (!store.get().notify) bad.push('在系统设置里允许了,回来通知还关着');
+    store.set({ floating: true }); tell('allowed', { notify: false, float: false }); if (store.get().notify || store.get().floating) bad.push('系统收回了允许,开关还开着');
+    tell('allowed', { notify: true, float: true }); if (store.get().notify) bad.push('没要通知,自己打开了');
+    open('connect'); platform.scan = async () => 'wifi'; open('talk'); open('connect'); await wait(300); if (!document.querySelector('.page.connect').textContent.includes('没有连 Wi-Fi')) bad.push('没找到电脑,没说手机没连 Wi-Fi');
+    return bad;
+  })()`)) p.bad(w);
 }
 /** 在页面里跑:写着字的地方,字出了窗口或露不全的。 */
 const CUT = `(() => {
@@ -444,6 +471,44 @@ async function unfold(ws) {
   await p.run("coolink.open('chat'); coolink.talk.clear(); coolink.link.emit('say', [{ text: '说到一半就展开了，这句要接着写。', actions: ['wave'] }])");
   await until('开口', () => p.run("coolink.talk.open?.kind === 'say' && coolink.talk.open.i === 0")); await p.size(841, 673); await wait(2500);
   if (await p.run("coolink.talk.open && coolink.talk.open.shown < 5")) p.bad('展开以后话没接着说');
+}
+/** 展开、合上、转屏以后,写到一半的话和光标、所在的页、翻到的位置都还在;展开后面板的边正在中间的折痕上,没有按钮压着它。 */
+async function turned(ws) {
+  const p = await openPage(ws, '开合之间', '?mock', SIZES.phone), at = "(() => { const l = document.querySelector('.chat-list'), top = l.getBoundingClientRect().top; return [...l.querySelectorAll('.line')].find((n) => n.getBoundingClientRect().bottom > top + 4)?.textContent; })()";
+  await p.run("(async () => { const { chat, open } = coolink, t = document.getElementById('text'); chat.fill(Array.from({ length: 50 }, (_, i) => ({ kind: i % 2 ? 'say' : 'user', ts: Date.now(), text: '第 ' + i + ' 句', beats: [{ text: '第 ' + i + ' 句' }] }))); open('chat'); await new Promise((r) => setTimeout(r, 700)); t.focus(); document.execCommand('insertText', false, '写到一半'); t.setSelectionRange(2, 2); document.querySelector('.chat-list').scrollTop = 600; await new Promise((r) => setTimeout(r, 300)); })()");
+  const was = await p.run(at);
+  for (const [w, h] of [[841, 673], [673, 841], [800, 360], SIZES.phone]) {
+    await p.size(w, h); await wait(900);
+    const [text, caret, page, focus, side] = await p.run("(() => { const t = document.getElementById('text'); return [t.value, t.selectionStart, coolink.panel.page, document.activeElement === t, document.getElementById('panel').getBoundingClientRect().left]; })()");
+    if (text !== '写到一半' || caret !== 2 || page !== 'chat' || !focus) p.bad(`${w}×${h}:写着「${text}」,光标在 ${caret},页是 ${page},${focus ? '' : '没'}焦点`);
+    if (await p.run(at) !== was) p.bad(`${w}×${h}:原来看着「${was}」,现在是「${await p.run(at)}」`);
+    if (h > 400 && w > 600) {
+      if (Math.abs(side - w / 2) > 1) p.bad(`${w}×${h}:面板从 ${side} 开始,折痕在 ${w / 2}`);
+      const on = await p.run(`(() => { coolink.buttons.open(); const m = innerWidth / 2, l = [...document.querySelectorAll('button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width > 2 && r.left < m - 1 && r.right > m + 1 && !b.closest('.unseen, [hidden]'); }).map((b) => b.getAttribute('aria-label') || b.textContent || b.className); coolink.buttons.close(); return l.join(); })()`);
+      if (on) p.bad(`${w}×${h}:折痕上压着「${on}」`);
+    }
+  }
+}
+/** 只用外接键盘和鼠标:Tab 走得到每样东西,看得见焦点在哪;回车发出去,Esc 逐层收;滚轮翻对话,鼠标拖面板。 */
+async function hands(ws) {
+  const p = await openPage(ws, '键盘和鼠标', '?mock', SIZES.phone), CODES = { Tab: 9, Enter: 13, Escape: 27, ArrowRight: 39 };
+  const key = async (k) => { for (const type of ['keyDown', 'keyUp']) await p.ask('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: CODES[k], ...(k === 'Enter' && type === 'keyDown' ? { text: '\r' } : {}) }); await wait(60); };
+  const mouse = (type, x, y, more = {}) => p.ask('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...more });
+  const on = "(() => { const e = document.activeElement; return e === document.body ? '' : (e.getAttribute('aria-label') || e.textContent.trim() || e.id); })()";
+  await p.run('coolink.talk.clear()');
+  const seen = new Set();
+  for (let i = 0; i < 24; i++) { await key('Tab'); const n = await p.run(on); if (n) seen.add(n); if (n && !await p.run("(() => { const e = document.activeElement; return e.matches('textarea, .unseen') || [e, e.querySelector('svg')].some((n) => n && getComputedStyle(n).outlineStyle !== 'none'); })()")) p.bad(`焦点在「${n}」上看不出来`); }
+  for (const want of ['戳', '装扮', '设置', '说']) if (![...seen].some((n) => n.includes(want))) p.bad(`Tab 走不到「${want}」,走到的有 ${[...seen].join('、')}`);
+  await p.run("document.querySelector('#places [data-page=\"settings\"]').focus()"); await key('Enter'); await wait(600);
+  if (await p.run('coolink.panel.page') !== 'settings') p.bad('回车没打开设置');
+  await key('Escape'); await wait(500); if (await p.run('coolink.panel.page') !== 'talk') p.bad('Esc 没收起设置');
+  await p.run("document.getElementById('text').focus()"); await p.ask('Input.insertText', { text: '键盘打的' }); await key('Enter'); await wait(300);
+  if (await p.run("document.getElementById('text').value") || !await p.run("coolink.chat.el.textContent.includes('键盘打的')")) p.bad('回车没发出去');
+  await key('Escape'); await p.run("coolink.talk.clear(); coolink.chat.fill(Array.from({ length: 50 }, (_, i) => ({ kind: 'user', ts: Date.now(), text: '第 ' + i })))"); await wait(400);
+  const y = await p.run('coolink.panel.y'); await mouse('mousePressed', 180, y + 8); for (let i = 1; i <= 10; i++) { await mouse('mouseMoved', 180, y + 8 - i * 26, { buttons: 1 }); await wait(16); } await mouse('mouseReleased', 180, y - 252); await wait(700);
+  if (await p.run('coolink.panel.page') !== 'chat') p.bad('鼠标拉不起对话');
+  const top = await p.run("document.querySelector('.chat-list').scrollTop"); await mouse('mouseWheel', 180, 600, { deltaX: 0, deltaY: -300, button: 'none', buttons: 0 }); await wait(500);
+  if (await p.run("document.querySelector('.chat-list').scrollTop") >= top) p.bad('滚轮翻不动对话');
 }
 /** 输入框藏着的时候(别的页、正在倾听)窗口或字号变了,回来以后字还在框的正中。 */
 async function field(ws) {
@@ -674,19 +739,9 @@ async function odd(ws) {
     return wrong;
   })()`)) p.bad(w);
 }
-/** 不压缩的 zip。 */
-function zip(files) {
-  const parts = [], heads = []; let at = 0;
-  for (const [path, bytes] of files) {
-    const name = Buffer.from(path), h = Buffer.alloc(26); h.writeUInt16LE(20); h.writeUInt32LE(crc32(bytes), 10); h.writeUInt32LE(bytes.length, 14); h.writeUInt32LE(bytes.length, 18); h.writeUInt16LE(name.length, 22);
-    const tail = Buffer.alloc(14); tail.writeUInt32LE(at, 10); heads.push(Buffer.from('PK\x01\x02\x14\0', 'latin1'), h, tail, name); parts.push(Buffer.from('PK\x03\x04', 'latin1'), h, name, bytes); at += 30 + name.length + bytes.length;
-  }
-  const dir = Buffer.concat(heads), end = Buffer.alloc(22); end.write('PK\x05\x06', 'latin1'); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
-  return Buffer.concat([...parts, dir, end]);
-}
 /** 导入形象包:装得进、试得上、删得掉;坏的包和存不下的都说得出,弹窗收得干净。 */
 async function packs(ws) {
-  const p = await openPage(ws, '导入', '?mock', SIZES.phone), dir = join(root, 'vendor/coopanion/packages/cortico-world-coopanion/tests/fixtures/api2-pack'), data = zip(readdirSync(dir).map((f) => [`pack/${f}`, readFileSync(join(dir, f))])).toString('base64'), { id } = JSON.parse(readFileSync(join(dir, 'figure.json'), 'utf8'));
+  const p = await openPage(ws, '导入', '?mock', SIZES.phone), { id, data } = samplePack();
   for (const w of await p.run(`(async () => {
     const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), until = async (f, n = 60) => { for (let i = 0; i < n && !f(); i++) await wait(100); return f(); }, { open, stage, platform, store } = coolink, good = Uint8Array.from(atob('${data}'), (c) => c.charCodeAt(0));
     const say = () => $('.ask-sheet h3')?.textContent, yes = () => [...document.querySelectorAll('.ask-sheet .primary')].at(-1).click(), have = () => stage.packs.some((x) => x.id === '${id}'), left = () => !!$('.ask-sheet') || $('#panel').inert, give = (bytes) => { const d = new DataTransfer(), f = $('.page.dress input[type=file]'); d.items.add(new File([bytes], 'a.zip')); f.files = d.files; f.dispatchEvent(new Event('change')); };
@@ -716,7 +771,7 @@ async function camera(ws) {
     clearInterval(tick); return wrong;
   })()`)) p.bad(w);
 }
-const extra = [bar, steps, bench, fold, sources, plain, holes, old, reconnect, kept, shell, aloud, long, photos, odd, packs, camera, unfold, field, corners];
+const extra = [bar, steps, bench, fold, sources, plain, holes, old, reconnect, meanwhile, kept, shell, aloud, long, photos, odd, packs, camera, unfold, turned, hands, field, corners];
 
 try {
   const { webSocketDebuggerUrl } = await until('浏览器', () => json('/json/version'));
@@ -724,8 +779,8 @@ try {
   const ws = await connect(webSocketDebuggerUrl);
   const jobs = [...extra.map((f) => [f.name, () => f(ws)]), ...Object.entries(LOOKED).flatMap(([n, d]) => [0, 1, 2, 3, 4].map((k) => [`looks-${n}-${k + 1}`, () => looks(ws, n, d, k, 5)])), ...Array.from({ length: PARTS }, (_, k) => [`devices-${'abc'[Math.floor(k / 8)]}${k % 8 + 1}`, () => devices(ws, k)]), ...Object.entries({ 竖着: SIZES.phone, 横着: [844, 390], 分屏: [360, 400] }).map(([n, d]) => [`dressing-${n}`, () => dressing(ws, n, d)]), ...Object.entries(TALKS).map(([n, d]) => [`talks-${n}`, () => talks(ws, n, d)]), ...Object.entries(WORDS).map(([n, w]) => [`words-${n}`, () => words(ws, n, w)]), ...Object.entries(BROKEN).map(([n, b]) => [`broken-${n}`, () => broken(ws, n, b)])].filter(([n]) => !only.length || only.some((o) => n.includes(o)));
   if (!jobs.length) throw new Error(`没有叫 ${only.join('、')} 的检查`);
-  // 大半时间在等动画,一次八个也不挤
-  await Promise.all(Array.from({ length: 8 }, async () => { while (jobs.length) { const [n, go] = jobs.shift(); await go().catch((e) => wrong.push(`${n}:${e.message}`)); } }));
+  // 大半时间在等动画,一次八个也不挤;核少的机器用 AT_ONCE 改小
+  await Promise.all(Array.from({ length: Number(process.env.AT_ONCE ?? 8) }, async () => { while (jobs.length) { const [n, go] = jobs.shift(); await go().catch((e) => wrong.push(`${n}:${e.message}`)); } }));
   for (const [key, { w, on }] of found) wrong.push(`机型 ${key.split(' ')[0]} ${w}:${on.length} 种屏幕,如 ${on.slice(0, 3).join('、')}`);
   await ws.ask('Browser.close').catch(() => {});
 } finally { server.kill(); chrome.kill(); }

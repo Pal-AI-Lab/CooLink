@@ -28,11 +28,11 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
           if (!cards.isConnected) return; // answered, or put away
           cards.append(button({ className: 'b-opt', innerHTML: `<span>${esc(c.name)}<small>${esc(c.address)}</small></span>` }, () => { done(c); pairWith(c); }));
           sfx.play('pop', 'ui');
-        }).then(() => {
+        }).then((why) => {
           if (!cards.isConnected) return;
           wait.remove();
           if (cards.firstChild) return;
-          cards.append(make('p', { className: 'b-hint', textContent: S.foundNone }));
+          cards.append(make('p', { className: 'b-hint', textContent: S.foundNone(S.inTheWay[why]) }));
           row.append(pill(S.lookAgain, 'primary', () => { done(null); find(); }));
         });
       },
@@ -102,7 +102,7 @@ export function createHome({ link, stage, talk, sfx, chat, open, mayAskNotify, w
     if (link.lives === 'phone') { talk.say([{ text: S.lostAlone, actions: ['stand', 'sad'] }]); return; }
     const { computer } = link.state;
     if (!computer) { find(); return; }
-    talk.card({ text: S.lost(computer.name), actions: ['stand', 'sad'], build(box, done) {
+    talk.card({ text: `${S.lost(computer.name)}${S.inTheWay[link.inTheWay] ?? ''}`, actions: ['stand', 'sad'], build(box, done) {
       box.append(rowOf(pill(S.another, '', () => { done(null); open('connect'); }), pill(S.retry, 'primary', () => { done(null); link.connect(computer); })));
     } });
   }

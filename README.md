@@ -12,7 +12,7 @@ English ｜ [简体中文](README_zh.md)
 > - So far it has run on an Android 14 emulator. It has not been tried on a real phone.
 > - Until the stable release, the name of its World and the way settings and conversations are stored may change, with no promise of migration.
 
-<p align="center"><img src="docs/images/screens.png" alt="Four CooLink screens: Coo talking, Coo asking a question, the conversation, and settings" width="960"></p>
+<p align="center"><img src="docs/images/screens.png" alt="Four CooLink screens: Coo talking, Coo asking a question, the conversation, and dressing Coo" width="960"></p>
 
 ## What it does
 

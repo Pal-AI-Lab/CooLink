@@ -69,6 +69,12 @@ final class Host {
   }
   void answered(JSONObject d) { if (unheard == null) emit("answered", d); else unheard.put(d); }
 
+  /** What the system lets the app do; the person may change it in its settings at any time, and coming back is when that is seen. */
+  private JSONObject yeses() throws JSONException { return new JSONObject().put("notify", notices.allowed()).put("float", body.floating.allowed()); }
+  void allowed() { try { emit("allowed", yeses()); } catch (JSONException e) { throw new IllegalStateException(e); } }
+  /** How large the phone writes. */
+  void wrote(float scale) { emit("textScale", (double) scale); }
+
   void emit(String type, Object d) { main.post(() -> { try { send(new JSONObject().put("on", type).put("d", d == null ? JSONObject.NULL : d)); } catch (JSONException e) { throw new IllegalStateException(e); } }); }
   private void send(JSONObject m) { if (port != null) port.postMessage(new WebMessage(m.toString())); }
 
@@ -88,18 +94,19 @@ final class Host {
     switch (what) {
       case "about": {
         String name = Settings.Global.getString(app.getContentResolver(), Settings.Global.DEVICE_NAME);
-        answer.to(new JSONObject().put("device", name == null || name.isEmpty() ? Build.MODEL : name).put("version", version()).put("notify", notices.allowed()).put("hears", ears.can()).put("floats", body.floating.allowed()).put("over", body.floating.on())
+        answer.to(new JSONObject().put("device", name == null || name.isEmpty() ? Build.MODEL : name).put("version", version()).put("textScale", app.getResources().getConfiguration().fontScale).put("hears", ears.can()).put("allowed", yeses()).put("over", body.floating.on())
           // what the page may offer; a shell without one of these leaves it out (app/platform.js)
-          .put("can", new JSONObject().put("notify", true).put("float", true).put("stay", true).put("discover", true).put("secret", true).put("packs", true)));
+          .put("can", new JSONObject().put("notify", true).put("float", body.floating.can()).put("stay", true).put("discover", true).put("secret", true).put("packs", true)));
         break;
       }
-      case "scan": finder.look((c) -> emit("found", c), () -> answer.to(null)); break;
+      case "scan": finder.look((c) -> emit("found", c), answer::to); break;
       case "answers": { JSONArray l = unheard == null ? new JSONArray() : unheard; unheard = null; answer.to(l); break; }
       case "bars": body.dark = p.getBoolean("dark"); if (body.shown() != null) body.shown().colourBars(); answer.to(null); break;
       case "allowNotify": if (notices.allowed()) answer.to(true); else if (body.shown() == null) answer.to(false); else body.shown().askFor("android.permission.POST_NOTIFICATIONS", (ok) -> answer.to(notices.allowed())); break;
       case "allowFloat": if (body.shown() == null) answer.to(false); else body.shown().askToFloat(answer::to); break;
       case "float": body.floating.want(p.getBoolean("on")); answer.to(null); break;
       case "frame": { float d = app.getResources().getDisplayMetrics().density; body.floating.frame(Math.round((float) p.getDouble("x") * d), Math.round((float) p.getDouble("y") * d), Math.round((float) p.getDouble("w") * d), Math.round((float) p.getDouble("h") * d)); answer.to(null); break; }
+      case "settings": body.openSettings(); answer.to(null); break;
       case "openApp": body.openApp(); answer.to(null); break;
       case "putAway": body.floating.hide(); answer.to(null); break;
       case "notify": notices.show(p); answer.to(null); break;

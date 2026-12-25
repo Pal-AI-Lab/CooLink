@@ -10,6 +10,8 @@ export const edges = { top: 0, right: 0, bottom: 0, left: 0, side: 0, in: { top:
 /** `wide`: the panel stands beside Coo and not under it. `short`: there is little height. */
 export const tier = { wide: false, short: false };
 const WIDE = 600, SHORT = 480, BESIDE = 420;
+/** An unfolded phone: about as wide as high, and smaller than a tablet. Its fold is in the middle. */
+const unfolded = () => innerWidth < 960 && Math.max(innerWidth / innerHeight, innerHeight / innerWidth) < 1.3;
 /** The least from a side; from the system's part above and below, where that is there; from the round of a corner; and the round of the buttons and the input bar themselves. */
 const LEAST = 14, UNDER = 8, OVER = 10, NEAR = 12, ROUND = 22;
 
@@ -41,8 +43,9 @@ export function measure() {
   edges.in = stand(px);
   for (const k in edges.in) root.style.setProperty(`--edge-${k}`, `${edges.in[k]}px`);
   tier.wide = innerWidth >= WIDE && !over; tier.short = innerHeight < SHORT;
-  // half at most, so that a fold in the middle runs between the two
-  edges.side = tier.wide ? Math.min(BESIDE + edges.right, Math.round(innerWidth / 2)) : edges.right;
+  const half = Math.round(innerWidth / 2);
+  // the fold runs between the two, and through neither's buttons
+  edges.side = !tier.wide ? edges.right : unfolded() ? half : Math.min(BESIDE + edges.right, half);
   root.style.setProperty('--side', `${edges.side}px`);
   classList.toggle('wide', tier.wide); classList.toggle('short', tier.short);
 }

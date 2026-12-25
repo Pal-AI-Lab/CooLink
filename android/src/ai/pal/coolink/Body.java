@@ -1,13 +1,16 @@
 package ai.pal.coolink;
 
 import android.annotation.SuppressLint;
+import android.content.ComponentCallbacks;
 import android.content.Context;
 import android.content.Intent;
 import android.content.MutableContextWrapper;
 import android.content.pm.ApplicationInfo;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.ViewGroup;
 import android.webkit.ConsoleMessage;
@@ -38,13 +41,14 @@ final class Body {
   WebView web;
   final Host host;
   final Floating floating;
-  /** The system's bars as the page is told of them, with the keyboard away. */
-  String atRest = "";
   /** The page is in its night colours, so the system's icons over it are light. */
   boolean dark;
   private final MutableContextWrapper around;
   private MainActivity shown;
   private long lostAt;
+  /** How many pixels the page is kept from its full width, for `fit`; how often that looks, and what rounding makes of a width. */
+  private int shy;
+  private static final int TRIES = 5, OFF_PX = 8;
 
   private Body(Context app) {
     this.app = app;
@@ -53,18 +57,24 @@ final class Body {
     host = new Host(this);
     floating = new Floating(this);
     new Route(app);
+    app.registerComponentCallbacks(new ComponentCallbacks() {
+      @Override public void onConfigurationChanged(Configuration c) { host.wrote(c.fontScale); floating.tellEdges(); fit(TRIES); }
+      @Override public void onLowMemory() { }
+    });
     web = page();
     web.loadUrl(ORIGIN + "/");
   }
 
   @SuppressLint("SetJavaScriptEnabled") private WebView page() {
-    WebView web = new WebView(around);
+    WebView web = new WebView(around) {
+      @Override protected void onMeasure(int w, int h) { super.onMeasure(shy == 0 ? w : MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(w) - shy, MeasureSpec.getMode(w)), h); }
+    };
     Pages pages = new Pages(app, host);
     WebSettings s = web.getSettings();
     s.setJavaScriptEnabled(true);
     s.setDomStorageEnabled(true);
     s.setMediaPlaybackRequiresUserGesture(false);
-    s.setTextZoom(100); // the app has its own size setting
+    s.setTextZoom(100); // the page is told the phone's text size, and lays itself out for it (Host)
     web.setOverScrollMode(WebView.OVER_SCROLL_NEVER);
     web.setBackgroundColor(Color.TRANSPARENT); // over another app there is only Coo
     web.setWebChromeClient(new WebChromeClient() {
@@ -81,7 +91,7 @@ final class Body {
       @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return pages.answer(r); }
       // links Coo sends open in the browser
       @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { if (r.getUrl().toString().startsWith(ORIGIN + "/")) return false; if (r.isForMainFrame()) openOutside(r.getUrl()); return true; }
-      @Override public void onPageFinished(WebView v, String url) { if (shown != null) shown.tellInsets(); else v.evaluateJavascript(atRest, null); }
+      @Override public void onPageFinished(WebView v, String url) { if (shown != null) shown.tellInsets(); else floating.tellEdges(); }
       @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail how) { return again(v, how); }
     });
     return web;
@@ -107,6 +117,26 @@ final class Body {
     return true;
   }
 
+  /**
+   * With another density and as many pixels as before, as when an unfolded phone is closed or the person changes the display size,
+   * a WebView may go on laying the page out for the old width. It measures anew only once its own size changes, so it is made a
+   * pixel narrower for a moment.
+   */
+  private void fit(int tries) {
+    WebView asked = web;
+    if (tries > 0) web.postDelayed(() -> asked.evaluateJavascript("innerWidth * devicePixelRatio", (v) -> {
+      float is;
+      try { is = Float.parseFloat(v); } catch (NumberFormatException e) { return; } // no page yet
+      if (asked != web || web.getWidth() == 0) return;
+      if (Math.abs(is - web.getWidth()) > OFF_PX) {
+        shy = 1; web.requestLayout();
+        web.postDelayed(() -> { shy = 0; web.requestLayout(); }, 100);
+      }
+      // looked at again even when it fits: the change may still be on its way through the page
+      fit(tries - 1);
+    }), 300);
+  }
+
   MainActivity shown() { return shown; }
   void showIn(MainActivity a, ViewGroup place) {
     floating.hide();
@@ -125,6 +155,8 @@ final class Body {
   }
   void leave(MainActivity a) { if (a == shown) takePage(); }
   void openApp() { app.startActivity(new Intent(app, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+  /** The app's own page in the system's settings, where what was refused can still be allowed. */
+  void openSettings() { app.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + app.getPackageName())).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
   void openOutside(Uri url) {
     if (!"http".equals(url.getScheme()) && !"https".equals(url.getScheme())) return;
     try { app.startActivity(new Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (RuntimeException e) { Log.w(TAG, "no browser", e); }

@@ -130,11 +130,12 @@ function leave(page) { open('talk'); $(`#places [data-page="${page}"]`).focus({ 
 
 /* ---------- the screen ---------- */
 const fitScreen = () => panel.setHeight(screenH());
-let seenH = screenH();
+let seenH = screenH(), seenW = innerWidth;
 window.visualViewport?.addEventListener('resize', () => {
   // Android's back key puts the keyboard away and leaves the field focused
-  const h = screenH();
-  if (h - seenH > 120) composer.blur();
+  const h = screenH(), turned = innerWidth !== seenW;
+  seenW = innerWidth;
+  if (turned) { /* another window, not a keyboard gone */ } else if (h - seenH > 120) composer.blur();
   // the field being written in is not left under the keyboard
   else if (seenH - h > 120) setTimeout(() => { const n = document.activeElement; if (n?.closest('.scroll')) n.scrollIntoView({ block: 'center' }); }, 350);
   seenH = h;
@@ -169,7 +170,7 @@ function placeCoo() {
   else if (!document.body.classList.contains('typing')) stage.keep(tier.short ? .23 : null);
 }
 $('#tries').setAttribute('aria-label', S.nav.dress);
-let was = 'talk';
+let was = 'talk', chatting = false;
 function pageChanged(page) {
   // a page is opened at its beginning; back from the computers, the settings are where they were left
   if (page !== was && was !== 'connect') document.querySelector(`.page[data-page="${page}"] .p-body`)?.scrollTo(0, 0);
@@ -184,7 +185,9 @@ function pageChanged(page) {
   if (page !== 'talk') talk.fadeSaid(0);
   placeCoo();
   buttons.close();
-  if (panel.chatting) chat.shown();
+  // in sight already, it stays where it is read
+  if (panel.chatting && !chatting) chat.shown();
+  chatting = panel.chatting;
   if (page === 'dress') dress.enter();
   if (page === 'settings') settings.draw();
   if (page === 'connect') void connect.shown();
@@ -244,8 +247,7 @@ stage.setSize(saved.scale); choices.paintLook();
 chat.fill([]);
 await stage.wear(saved.skin);
 if (panel.page === 'dress') dress.enter();
-// allowed once, and taken back in the system's settings since
-if (saved.floating && !platform.floats) store.set({ floating: false });
+choices.allowed(platform.allowed);
 stay();
 if (platform.over) over.set(true);
 link.start();

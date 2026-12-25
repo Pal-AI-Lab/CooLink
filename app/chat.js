@@ -34,11 +34,27 @@ export function createChat({ onLast }) {
 
   let atEnd = true;
   const nearEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-  const toEnd = (smooth) => list.scrollTo({ top: list.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
-  list.addEventListener('scroll', () => { atEnd = jump.hidden = nearEnd(); if (from && list.scrollTop < NEAR) older(); }, { passive: true });
+  /** The line at the top of what is in sight and how far from the top it stands; how wide the list was, and how far down, when last seen. */
+  let read = null, wide = 0, at = 0;
+  const toEnd = (smooth) => { list.scrollTo({ top: list.scrollHeight, behavior: smooth ? 'smooth' : 'instant' }); if (!smooth) at = list.scrollTop; };
+  const under = () => { const top = list.getBoundingClientRect().top; for (const n of list.children) { const r = n.getBoundingClientRect(); if (r.bottom > top) return { n, y: r.top - top }; } return null; };
+  list.addEventListener('scroll', () => {
+    // the browser's own doing as the lines break anew: put right below
+    if (wide && list.clientWidth !== wide) return;
+    const up = list.scrollTop < at;
+    at = list.scrollTop; read = under(); jump.hidden = nearEnd();
+    // on its way down to the end it is as good as there
+    if (jump.hidden) atEnd = true; else if (up) atEnd = false;
+    if (from && list.scrollTop < NEAR) older();
+  }, { passive: true });
   jump.addEventListener('click', () => toEnd(true));
   // the answers to a question, the keyboard or a fold take from its height: the last line stays in sight
-  new ResizeObserver(() => { if (atEnd) toEnd(false); }).observe(list);
+  // in another width the lines break elsewhere, and the one being read stays
+  new ResizeObserver(() => {
+    const w = list.clientWidth, other = w !== wide && w > 0;
+    if (other) wide = w;
+    if (atEnd) toEnd(false); else if (other && read?.n.isConnected) list.scrollTop += read.n.getBoundingClientRect().top - list.getBoundingClientRect().top - read.y;
+  }).observe(list);
 
   const pics = (m) => (m.images?.length ? `<div class="pics">${m.images.map((u) => `<img src="${u}" alt="${S.picture}">`).join('')}</div>` : '');
   const draw = {
@@ -85,9 +101,11 @@ export function createChat({ onLast }) {
       runs(); tail();
       if (follow) toEnd(false);
     },
-    /** The whole conversation, in place of what is there. */
+    /** The lines from the `n`th on. */
+    since: (n) => lines.slice(n), get length() { return lines.length; },
+    /** The whole conversation, in place of what is there; lines that stay may be among the new ones. */
     fill(items) {
-      for (const m of lines) for (const u of m.images ?? []) URL.revokeObjectURL(u);
+      for (const m of lines) if (!items.includes(m)) for (const u of m.images ?? []) URL.revokeObjectURL(u);
       lines = [...items]; from = Math.max(0, lines.length - SOME); drawn.clear();
       const all = document.createDocumentFragment();
       if (!lines.length) all.append(node('chat-empty', S.empty));

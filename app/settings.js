@@ -63,7 +63,7 @@ export function createConnect({ link, pairWith, back, scanned }) {
   page.dataset.page = 'connect';
   const body = page.querySelector('.p-body');
   page.querySelector('.p-back').addEventListener('click', back);
-  let found = [], run = 0, scanning = false;
+  let found = [], run = 0, scanning = false, why = '';
   // stays as it is while the lists over it are drawn anew
   const form = el('where', `<input class="text" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="${S.addressHint}" aria-label="${S.address}"><button class="d-pill" type="submit">${S.connect}</button>`, 'form'), note = el('scan');
   form.addEventListener('submit', async (e) => {
@@ -88,12 +88,13 @@ export function createConnect({ link, pairWith, back, scanned }) {
     }
     const rows = found.filter((x) => x.id !== computer?.id).map((f) => { const r = el('where', `<div><b>${esc(f.name)}</b><small>${esc(f.address)}</small></div>`); r.append(button('d-pill', S.connect, () => pairWith(f), S.connectTo(f.name))); return r; });
     if (scanning) rows.push(el('scan', `<span class="spin"></span>${S.scanning}`));
+    else if (!found.length) rows.push(make('div', { className: 'scan', textContent: S.foundNone(S.inTheWay[why]) }));
     if (link.canScan) over.push(sec(S.found, ...rows));
     for (const n of [...body.children]) if (n !== typed) n.remove();
     typed.before(...over);
   }
   return {
     el: page, draw,
-    async shown() { const mine = ++run; note.textContent = ''; found = []; scanning = true; draw(); await link.scan((c) => { if (mine === run) { found.push(c); draw(); } }); if (mine === run) { scanning = false; draw(); } },
+    async shown() { const mine = ++run; note.textContent = ''; found = []; scanning = true; draw(); const w = await link.scan((c) => { if (mine === run) { found.push(c); draw(); } }); if (mine === run) { scanning = false; why = w; draw(); } },
   };
 }

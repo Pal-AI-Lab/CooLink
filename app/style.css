@@ -4,6 +4,8 @@
    (--skin-ink), so both follow what Coo wears. */
 :root{
   --safe-top:env(safe-area-inset-top, 0px); --safe-bottom:env(safe-area-inset-bottom, 0px); --safe-left:env(safe-area-inset-left, 0px); --safe-right:env(safe-area-inset-right, 0px);
+  /* where a finger coming in from the side is the system's way back */
+  --swipe-left:24px; --swipe-right:24px;
   /* the round of the screen's corners, and how far in from each side things stand for it (edges.js) */
   --corner:48px; --corner-top-left:var(--corner); --corner-top-right:var(--corner); --corner-bottom-left:var(--corner); --corner-bottom-right:var(--corner);
   --edge-top:16px; --edge-right:16px; --edge-bottom:16px; --edge-left:16px;
@@ -179,6 +181,8 @@ body.app .bubble.talk, body.floating .bubble.ask{--bubble-alpha:1}
 /* its cross stands beside it */
 body.app.floating .bubble.ask{max-width:min(330px, calc(var(--stage) - 62px))}
 .bubble.talk .d-body{max-height:max(120px, calc(var(--most, 999px) - 80px)); overflow-y:auto; scrollbar-width:none}
+/* what scrolls is cut at its sides, on a dense screen up to a pixel early: the rounds and outlines of the buttons in it stand clear */
+.bubble.talk .d-body, .bubble .b-opts{margin-inline:-4px; padding-inline:4px}
 /* where there is no room over Coo, beside it: the tail on the side Coo is on */
 body.app .bubble.beside{max-width:min(300px, var(--wide))}
 body.app .bubble:is(.said, .status).beside::before, body.app .bubble:is(.said, .status).beside::after{display:none}
@@ -247,7 +251,7 @@ button.set:not(:disabled):active{background:var(--press)}
 .seg button[aria-checked="true"]{background:var(--surface); color:var(--text); box-shadow:0 1px 3px var(--shadow)}
 .set input.text, .where input.text{min-width:0; width:calc(110px + 22px * var(--text-scale)); min-height:var(--tap); padding:0 13px; border:1.5px solid var(--line); border-radius:var(--round-s); background:var(--bg); font-size:var(--type-main); outline:0; user-select:text; -webkit-user-select:text}
 .set input.text:focus, .where input.text:focus{border-color:var(--skin-eye)}
-.slide{display:grid; grid-template-columns:1fr calc(46px * var(--text-scale)); align-items:center; gap:var(--space-4)}
+.slide{display:grid; grid-template-columns:1fr calc(46px * var(--text-scale)); align-items:center; gap:var(--space-4); padding-left:max(0px, calc(var(--swipe-left) - 12px))}
 .slide output{font-size:var(--type-side); font-variant-numeric:tabular-nums; text-align:right; color:var(--muted)}
 .slide input{appearance:none; width:100%; height:var(--tap); margin:0; background:linear-gradient(var(--skin-eye), var(--skin-eye)) no-repeat 0 50% / var(--at) 4px, linear-gradient(var(--line), var(--line)) no-repeat 0 50% / 100% 4px}
 .slide input::-webkit-slider-thumb{appearance:none; width:26px; height:26px; border-radius:50%; border:0; background:var(--skin-eye); box-shadow:0 1px 4px var(--shadow)}
