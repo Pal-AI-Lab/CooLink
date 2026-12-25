@@ -13,9 +13,8 @@ timeout 300 "$bin/sdkmanager" "$image" emulator platform-tools < /dev/null | tai
 say 建
 echo no | "$bin/avdmanager" create avd -n check -k "$image" -d pixel_6 --force | tail -2
 sudo chmod 666 /dev/kvm
-# 不用 Vulkan:安卓 16 的模拟器用它画着画着会自己退出
 say 开机
-nohup "$ANDROID_HOME/emulator/emulator" -avd check -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu swiftshader_indirect -feature -Vulkan > dist/android-check/emulator.log 2>&1 &
+nohup "$ANDROID_HOME/emulator/emulator" -avd check -port 5580 -no-window -no-audio -no-boot-anim -no-snapshot -memory 4096 -gpu ${GPU:-swiftshader_indirect} > dist/android-check/emulator.log 2>&1 &
 pid=$!
 i=0
 until [ "$(timeout 10 $adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do

@@ -97,8 +97,9 @@ step('关掉重开', async () => {
 });
 step('通知', async () => {
   await withDevice(async (p) => {
+    const asks = api >= 33 && !await p.js('coolink.platform.allowed.notify');
     await p.js("coolink.talk.clear(); void coolink.change({ notify: true })");
-    if (api >= 33) await tapWords(/^(Allow|允许)$/);
+    if (asks) await tapWords(/^(Allow|允许)$/);
     await p.until('coolink.store.get().notify', 15_000, '通知打开');
     home(); await p.until('document.hidden', 10_000, '离开');
     const before = await p.js("coolink.chat.el.textContent.split('设好了').length");
