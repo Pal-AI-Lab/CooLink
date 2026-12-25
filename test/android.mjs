@@ -174,7 +174,7 @@ step('展开折叠屏', async () => {
 });
 step('麦克风', () => withDevice(async (p) => {
   const hears = await p.js('coolink.platform.hears');
-  await p.js("coolink.talk.clear()"); back(); launch(); await p.until(`${UP} && !document.hidden`, 30_000, '连着'); await wait(800); await p.press("document.getElementById('btnTalk')", '话筒');
+  launch(); await p.js("coolink.talk.clear(); coolink.open('talk')"); await p.until(`${UP} && !document.hidden`, 30_000, '连着'); await wait(800); await p.press("document.getElementById('btnTalk')", '话筒');
   if (!hears) { await p.until("document.getElementById('bubble').textContent.includes('语音')", 10_000, '说没有语音识别'); return; }
   await tapWords(/^(While using the app|仅在使用该应用时允许|使用时允许)$/); await wait(1500);
   yes('没在听,也没说为什么', await p.js("coolink.voice.open || !!coolink.talk.open")); await p.js('coolink.voice.listen(false)');
