@@ -181,6 +181,8 @@ body.app .bubble.talk, body.floating .bubble.ask{--bubble-alpha:1}
 /* its cross stands beside it */
 body.app.floating .bubble.ask{max-width:min(330px, calc(var(--stage) - 62px))}
 .bubble.talk .d-body{max-height:max(120px, calc(var(--most, 999px) - 80px)); overflow-y:auto; scrollbar-width:none}
+/* what scrolls is cut at its sides, on a dense screen up to a pixel early: the rounds and outlines of the buttons in it stand clear */
+.bubble.talk .d-body, .bubble .b-opts{margin-inline:-4px; padding-inline:4px}
 /* where there is no room over Coo, beside it: the tail on the side Coo is on */
 body.app .bubble.beside{max-width:min(300px, var(--wide))}
 body.app .bubble:is(.said, .status).beside::before, body.app .bubble:is(.said, .status).beside::after{display:none}

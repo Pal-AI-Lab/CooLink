@@ -196,7 +196,7 @@ if (web < 111) steps.splice(0, Infinity, ['网页组件太旧', () => withDevice
 for (const [name, run] of steps) {
   if (only.length && !only.some((o) => name.includes(o))) continue;
   const t = Date.now();
-  try { await run(); console.log(`✓ ${name} ${((Date.now() - t) / 1000).toFixed(0)} 秒`); } catch (err) { wrong.push(name); console.log(`✗ ${name}:${err.message}`); try { shot(`${out}/错-${name.replace(/[^\w\u4e00-\u9fff]/g, '')}.png`); } catch { /* 连画面也没有 */ } ask('shell', 'cmd', 'statusbar', 'collapse'); launch(); await wait(1500); }
+  try { await run(); console.log(`✓ ${name} ${((Date.now() - t) / 1000).toFixed(0)} 秒`); } catch (err) { wrong.push(name); console.log(`✗ ${name}:${err.message}`); try { shot(`${out}/错-${name.replace(/[^\w\u4e00-\u9fff]/g, '')}.png`); } catch { /* 连画面也没有 */ } ask('reconnect', 'offline'); await until('模拟器还在', () => adb('get-state') === 'device', 60_000); if (name === '配对') { console.log('没配上对,后面的都不走了'); break; } ask('shell', 'cmd', 'statusbar', 'collapse'); launch(); await wait(1500); }
 }
 const log = ask('logcat', '-d', '-v', 'time'); writeFileSync(`${out}/logcat.txt`, log);
 const bad = log.split('\n').filter((l) => /FATAL EXCEPTION|ANR in ai\.pal|E\/CooLink/.test(l));

@@ -50,10 +50,10 @@ export async function withDevice(run) {
     tap: (x, y) => adb('shell', 'input', 'tap', px(x), px(y)),
     drag: (from, to, ms = 300) => adb('shell', 'input', 'swipe', px(from[0]), px(from[1]), px(to[0]), px(to[1]), String(ms)),
     until: (expression, ms = 30_000, what = expression) => until(what, () => js(expression), ms),
-    /** 按页面里的一个东西,`element` 是找它的式子;等它停稳了再按。 */
+    /** 按页面里的一个东西,`element` 是找它的式子;等它停稳了再按,跟着 Coo 轻轻晃的也算停稳。 */
     async press(element, what = element) {
-      let last = '';
-      const [x, y] = await until(`能按的${what}`, async () => { const at = await js(`(() => { const e = ${element}, r = e && e.getBoundingClientRect(); return r && r.width && !e.closest('[inert]') ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`), now = JSON.stringify(at), still = at && now === last; last = now; return still ? at : null; });
+      let last = null;
+      const [x, y] = await until(`能按的${what}`, async () => { const at = await js(`(() => { const e = ${element}, r = e && e.getBoundingClientRect(); return r && r.width && !e.closest('[inert]') ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`), still = at && last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 4; last = at; return still ? at : null; });
       phone.tap(x, y);
     },
     button: (label) => `[...document.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.includes(${JSON.stringify(label)}))`,
