@@ -1,0 +1,91 @@
+name: 检查
+
+on:
+  push:
+    branches: [main, 'dev/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: 安装包
+    # 仓库里的分支推送时已经查过;这里只管从外面来的 PR
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run sync
+      - run: npm run build:preview
+      - run: npm run build:android -- --debug
+      - uses: actions/upload-artifact@v4
+        with: { name: coolink-debug, path: dist/coolink.apk, retention-days: 14 }
+
+  android:
+    name: 安卓 API ${{ matrix.api }}
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # 30 的网页组件太旧,只看说没说清楚
+        api: [30, 34, 36]
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: coolink-debug, path: dist }
+      - name: 装 Core 的依赖
+        run: npm install -g pnpm@11.28.6 && pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: vendor/coopanion/vendor/cortico
+      - run: node scripts/test-core.mjs start
+      - run: sh scripts/emulator.sh ${{ matrix.api }}
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" node test/android.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'android-${{ matrix.api }}', path: 'dist/android-check', retention-days: 14 }
+
+  ui:
+    name: 界面 ${{ matrix.part }}
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - looks-窄 looks-最大字 looks-手机
+          - looks-超大圆角 looks-直角 looks-横屏
+          - looks-浅配色 looks-展开 looks-平板
+          - looks-外屏 looks-分屏 looks-夜间 looks-大字
+          - broken corners unfold old long
+          - bar dressing steps bench field talks fold words
+          - sources plain holes reconnect kept shell aloud photos odd packs camera
+          - devices-a
+          - devices-b
+          - devices-c
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: recursive }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - run: npm ci && npm run sync
+      - run: AT_ONCE=4 node test/ui.mjs ${{ matrix.part }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: 'ui-${{ strategy.job-index }}', path: dist/ui, retention-days: 7 }

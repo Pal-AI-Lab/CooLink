@@ -9,14 +9,14 @@
  * 画面存到 dist/ui/,改样式前后各跑一遍,自己对着看。
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { crc32 } from 'node:zlib';
 import { LOOKS, RESET, SCENES } from './looks.mjs';
 import { cases } from './devices.mjs';
+import { samplePack } from './pack.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url)), out = join(root, 'dist/ui');
 const BROWSERS = [process.env.BROWSER_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
@@ -674,19 +674,9 @@ async function odd(ws) {
     return wrong;
   })()`)) p.bad(w);
 }
-/** 不压缩的 zip。 */
-function zip(files) {
-  const parts = [], heads = []; let at = 0;
-  for (const [path, bytes] of files) {
-    const name = Buffer.from(path), h = Buffer.alloc(26); h.writeUInt16LE(20); h.writeUInt32LE(crc32(bytes), 10); h.writeUInt32LE(bytes.length, 14); h.writeUInt32LE(bytes.length, 18); h.writeUInt16LE(name.length, 22);
-    const tail = Buffer.alloc(14); tail.writeUInt32LE(at, 10); heads.push(Buffer.from('PK\x01\x02\x14\0', 'latin1'), h, tail, name); parts.push(Buffer.from('PK\x03\x04', 'latin1'), h, name, bytes); at += 30 + name.length + bytes.length;
-  }
-  const dir = Buffer.concat(heads), end = Buffer.alloc(22); end.write('PK\x05\x06', 'latin1'); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(at, 16);
-  return Buffer.concat([...parts, dir, end]);
-}
 /** 导入形象包:装得进、试得上、删得掉;坏的包和存不下的都说得出,弹窗收得干净。 */
 async function packs(ws) {
-  const p = await openPage(ws, '导入', '?mock', SIZES.phone), dir = join(root, 'vendor/coopanion/packages/cortico-world-coopanion/tests/fixtures/api2-pack'), data = zip(readdirSync(dir).map((f) => [`pack/${f}`, readFileSync(join(dir, f))])).toString('base64'), { id } = JSON.parse(readFileSync(join(dir, 'figure.json'), 'utf8'));
+  const p = await openPage(ws, '导入', '?mock', SIZES.phone), { id, data } = samplePack();
   for (const w of await p.run(`(async () => {
     const wrong = [], wait = (ms) => new Promise((r) => setTimeout(r, ms)), $ = (s) => document.querySelector(s), until = async (f, n = 60) => { for (let i = 0; i < n && !f(); i++) await wait(100); return f(); }, { open, stage, platform, store } = coolink, good = Uint8Array.from(atob('${data}'), (c) => c.charCodeAt(0));
     const say = () => $('.ask-sheet h3')?.textContent, yes = () => [...document.querySelectorAll('.ask-sheet .primary')].at(-1).click(), have = () => stage.packs.some((x) => x.id === '${id}'), left = () => !!$('.ask-sheet') || $('#panel').inert, give = (bytes) => { const d = new DataTransfer(), f = $('.page.dress input[type=file]'); d.items.add(new File([bytes], 'a.zip')); f.files = d.files; f.dispatchEvent(new Event('change')); };
@@ -724,8 +714,8 @@ try {
   const ws = await connect(webSocketDebuggerUrl);
   const jobs = [...extra.map((f) => [f.name, () => f(ws)]), ...Object.entries(LOOKED).flatMap(([n, d]) => [0, 1, 2, 3, 4].map((k) => [`looks-${n}-${k + 1}`, () => looks(ws, n, d, k, 5)])), ...Array.from({ length: PARTS }, (_, k) => [`devices-${'abc'[Math.floor(k / 8)]}${k % 8 + 1}`, () => devices(ws, k)]), ...Object.entries({ 竖着: SIZES.phone, 横着: [844, 390], 分屏: [360, 400] }).map(([n, d]) => [`dressing-${n}`, () => dressing(ws, n, d)]), ...Object.entries(TALKS).map(([n, d]) => [`talks-${n}`, () => talks(ws, n, d)]), ...Object.entries(WORDS).map(([n, w]) => [`words-${n}`, () => words(ws, n, w)]), ...Object.entries(BROKEN).map(([n, b]) => [`broken-${n}`, () => broken(ws, n, b)])].filter(([n]) => !only.length || only.some((o) => n.includes(o)));
   if (!jobs.length) throw new Error(`没有叫 ${only.join('、')} 的检查`);
-  // 大半时间在等动画,一次八个也不挤
-  await Promise.all(Array.from({ length: 8 }, async () => { while (jobs.length) { const [n, go] = jobs.shift(); await go().catch((e) => wrong.push(`${n}:${e.message}`)); } }));
+  // 大半时间在等动画,一次八个也不挤;核少的机器用 AT_ONCE 改小
+  await Promise.all(Array.from({ length: Number(process.env.AT_ONCE ?? 8) }, async () => { while (jobs.length) { const [n, go] = jobs.shift(); await go().catch((e) => wrong.push(`${n}:${e.message}`)); } }));
   for (const [key, { w, on }] of found) wrong.push(`机型 ${key.split(' ')[0]} ${w}:${on.length} 种屏幕,如 ${on.slice(0, 3).join('、')}`);
   await ws.ask('Browser.close').catch(() => {});
 } finally { server.kill(); chrome.kill(); }
