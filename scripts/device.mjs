@@ -56,6 +56,18 @@ export async function withDevice(run) {
       const [x, y] = await until(`能按的${what}`, async () => { const at = await js(`(() => { const e = ${element}, r = e && e.getBoundingClientRect(); return r && r.width && !e.closest('[inert]') ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`), still = at && last && Math.hypot(at[0] - last[0], at[1] - last[1]) < 4; last = at; return still ? at : null; });
       phone.tap(x, y);
     },
+    /** 在输入框里打字:系统的输入,一个字一个字来,对不上就重打。中文走开发者工具。 */
+    async type(element, text) {
+      const box = `(${element})`;
+      for (let i = 0; i < 4; i++) {
+        await phone.press(element); await until('光标', () => js(`document.activeElement === ${box}`)); await wait(1200);
+        if (/^[\x21-\x7e]+$/.test(text)) for (const c of text) adb('shell', 'input', 'text', c); else await cdp('Input.insertText', { text });
+        await wait(500);
+        if (await js(`!${box} || ${box}.value === ${JSON.stringify(text)}`)) return;
+        await js(`${box}.value = ''; ${box}.dispatchEvent(new Event('input'))`);
+      }
+      throw new Error(`打不进「${text}」`);
+    },
     button: (label) => `[...document.querySelectorAll('button')].find((b) => b.offsetParent && b.textContent.includes(${JSON.stringify(label)}))`,
   };
   try { return await run(phone); } finally { ws.close(); }

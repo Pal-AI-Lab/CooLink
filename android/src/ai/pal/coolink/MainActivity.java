@@ -1,12 +1,18 @@
 package ai.pal.coolink;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Rect;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.view.Display;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
@@ -19,6 +25,9 @@ import android.widget.FrameLayout;
 public final class MainActivity extends Activity {
   interface Allowed { void is(boolean ok); }
   private static final int LIGHT_BARS = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+
+  /** From here on the page has two sides (app/edges.js). */
+  private static final int LARGE_DP = 600;
 
   private Body body;
   private FrameLayout all;
@@ -38,6 +47,7 @@ public final class MainActivity extends Activity {
     getWindow().setNavigationBarContrastEnforced(false);
     all = new FrameLayout(this);
     setContentView(all);
+    upright();
     body = Body.get(this);
     all.setOnApplyWindowInsetsListener((v, in) -> {
       int keys = in.getInsets(WindowInsets.Type.ime()).bottom;
@@ -47,6 +57,18 @@ public final class MainActivity extends Activity {
       tellInsets();
       return WindowInsets.CONSUMED;
     });
+  }
+  @Override public void onConfigurationChanged(Configuration c) { super.onConfigurationChanged(c); upright(); }
+  /**
+   * A phone is held upright; a tablet or an unfolded phone any way. Held to upright there, Android 12 to 15 would show the app
+   * as a strip with black beside it. The screen is asked for itself, since inside such a strip the app is told of the strip only.
+   */
+  private void upright() {
+    Context whole = getApplicationContext().createDisplayContext(getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY)).createWindowContext(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY, null);
+    Rect all = whole.getSystemService(WindowManager.class).getMaximumWindowMetrics().getBounds();
+    boolean small = Math.min(all.width(), all.height()) < LARGE_DP * whole.getResources().getDisplayMetrics().density;
+    int want = small ? ActivityInfo.SCREEN_ORIENTATION_PORTRAIT : ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+    if (getRequestedOrientation() != want) setRequestedOrientation(want);
   }
   void tellInsets() { body.web.evaluateJavascript(insets, null); }
   @Override protected void onStart() { super.onStart(); body.showIn(this, all); colourBars(); body.host.notices.clear(); }

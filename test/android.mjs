@@ -22,6 +22,8 @@ const READY = '!!window.coolink?.stage?.layout', UP = `${READY} && coolink.link.
 const told = async (words) => (await (await fetch(SEEN)).text()).includes(words);
 const same = (what, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}是 ${JSON.stringify(got)},该是 ${JSON.stringify(want)}`); };
 const yes = (what, ok) => { if (!ok) throw new Error(what); };
+/** 不管屏幕上是哪个应用,都转过去。 */
+const turn = (to) => { for (const c of ['fixed-to-user-rotation', 'set-fix-to-user-rotation']) ask('shell', 'wm', c, to ? 'enabled' : 'disabled'); set('system', 'accelerometer_rotation', 0); set('system', 'user_rotation', to); };
 const shade = () => adb('shell', 'cmd', 'statusbar', 'expand-notifications'), notices = () => adb('shell', 'dumpsys', 'notification', '--noredact');
 const EDGES = `(() => { const s = getComputedStyle(document.documentElement); return ['top', 'right', 'bottom', 'left'].map((k) => Math.round(parseFloat(s.getPropertyValue('--safe-' + k)) || 0)); })()`;
 
@@ -33,24 +35,23 @@ step('打开', () => withDevice(async (p) => {
 }));
 step('配对', () => withDevice(async (p) => {
   await p.press(p.button('你好，Coo'), '打招呼'); await p.press(p.button('我来填地址'), '填地址');
-  await p.press("document.querySelector('.page.connect form input')", '地址');
+  await p.type("document.querySelector('.page.connect form input')", '10.0.2.2:17981');
   await until('键盘', () => adb('shell', 'dumpsys', 'input_method').includes('mInputShown=true'));
-  adb('shell', 'input', 'text', '10.0.2.2:17981'); await wait(800);
   yes('键盘盖住了地址', await p.js("(() => { const r = document.activeElement.getBoundingClientRect(); return r.bottom <= visualViewport.height && r.top >= 0; })()"));
   same('键盘出来时底下让的', (await p.js(EDGES))[2], 0);
   shot(`${out}/键盘.png`);
   adb('shell', 'input', 'keyevent', '66');
   await p.until("!!document.querySelector('.code input')", 20_000, '填配对码的格');
   const { code } = await (await fetch(`${WEB}/api/link/code`, { method: 'POST' })).json();
-  await p.press("document.querySelector('.code input')", '配对码'); await wait(500); adb('shell', 'input', 'text', code);
+  await p.type("document.querySelector('.code input')", code);
   await p.until(UP, 60_000, '连上');
   // 这里不收通知,留给「权限」那步
   await p.press(p.button('不用'), '先不要通知');
 }));
 step('说话和回答', () => withDevice(async (p) => {
-  await p.press("document.getElementById('text')", '输入框'); await wait(1200);
-  yes('键盘盖住了输入栏', await p.js("(() => { const r = document.querySelector('.c-field').getBoundingClientRect(); return r.bottom <= visualViewport.height; })()"));
-  await p.cdp('Input.insertText', { text: '晚上七点要出门' }); await p.press("document.getElementById('btnSend')", '发送');
+  await p.type("document.getElementById('text')", '晚上七点要出门');
+  await p.until("(() => { const r = document.querySelector('.c-field').getBoundingClientRect(); return innerHeight < screen.height - 150 && r.bottom <= visualViewport.height; })()", 5000, '输入栏站到键盘上面');
+  await p.press("document.getElementById('btnSend')", '发送');
   await p.until("document.querySelectorAll('.answer').length === 3", 30_000, '三个选项'); await wait(600); shot(`${out}/提问.png`);
   if (await p.js("document.body.classList.contains('typing')")) { back(); await wait(800); }
   await p.press("document.querySelectorAll('.answer')[1]", '第二个选项');
@@ -58,7 +59,7 @@ step('说话和回答', () => withDevice(async (p) => {
   yes('电脑没收到选的那句', await told('改成六点半'));
 }));
 step('戳一下、拖一下', () => withDevice(async (p) => {
-  await p.js('coolink.talk.clear(); coolink.open("talk")'); await wait(1500);
+  await p.js('coolink.talk.clear(); coolink.open("talk"); document.activeElement.blur()'); await wait(2500);
   const [x, y] = await p.js('(() => { const l = coolink.stage.layout; return [l.x, l.y - 60]; })()');
   p.tap(x, y); await until('戳到 Coo', () => p.js("coolink.chat.el.textContent.includes('戳')"));
   await wait(2500); const [a, b] = await p.js('(() => { const l = coolink.stage.layout; return [l.x, l.y - 60]; })()');
@@ -99,10 +100,11 @@ step('通知', async () => {
     if (api >= 33) await tapWords(/^(Allow|允许)$/);
     await p.until('coolink.store.get().notify', 15_000, '通知打开');
     home(); await p.until('document.hidden', 10_000, '离开');
+    const before = await p.js("coolink.chat.el.textContent.split('设好了').length");
     await p.js("coolink.link.send('晚上七点有事')");
     await until('通知', () => notices().includes('晚上七点要出门'), 40_000);
     shade(); await wait(1500); shot(`${out}/通知.png`); await tapWords('改成六点半');
-    await p.until("coolink.chat.el.textContent.split('设好了').length > 2", 30_000, '从通知里回答以后 Coo 的回话');
+    await p.until(`coolink.chat.el.textContent.split('设好了').length > ${before}`, 30_000, '从通知里回答以后 Coo 的回话');
     adb('shell', 'cmd', 'statusbar', 'collapse'); launch(); await p.until('!document.hidden', 10_000, '回来'); await wait(1000);
     yes('回来以后通知没收掉', !/NotificationRecord\(.*coolink.* id=1 /.test(notices()));
   });
@@ -132,7 +134,7 @@ step('权限在系统里改了', async () => {
   await withDevice((p) => p.until(UP, 60_000, '连着'));
   home(); await wait(1000);
   adb('shell', 'appops', 'set', PACKAGE, 'SYSTEM_ALERT_WINDOW', 'allow');
-  if (api >= 33) { adb('shell', 'cmd', 'notification', 'set_allow', PACKAGE); adb('shell', 'cmd', 'appops', 'set', PACKAGE, 'POST_NOTIFICATION', 'ignore'); }
+  if (api >= 33) { ask('shell', 'cmd', 'appops', 'set', PACKAGE, 'POST_NOTIFICATION', 'ignore'); }
   launch();
   await withDevice(async (p) => {
     await p.until('coolink.platform.allowed.float === true', 10_000, '知道能悬浮了');
@@ -145,20 +147,21 @@ step('悬浮', async () => {
       await p.js("coolink.talk.clear(); coolink.open('talk'); coolink.change({ floating: true })"); await p.until('coolink.store.get().floating', 10_000, '悬浮打开'); await wait(600);
       home(); await p.until("document.body.classList.contains('floating') && !document.hidden", 15_000, 'Coo 留在外面'); await wait(3000); shot(`${out}/悬浮.png`);
       const before = await p.js(EDGES);
-      set('system', 'accelerometer_rotation', 0); set('system', 'user_rotation', 1);
+      turn(1);
       ask('shell', 'am', 'start', '-a', 'android.settings.SETTINGS'); await p.until('innerWidth > innerHeight', 15_000, '跟着转成横屏'); await wait(1500); shot(`${out}/悬浮横屏.png`);
       const now = await p.js(EDGES), bar = Number(/mStable.*?\[\d+,(\d+)\]/.exec(ask('shell', 'dumpsys', 'window', 'displays'))?.[1] ?? 0);
       yes(`转屏以后让的边还是竖着时的 ${now}(状态栏 ${bar})`, JSON.stringify(now) !== JSON.stringify(before));
-      set('system', 'user_rotation', 0); await p.until('innerWidth < innerHeight', 15_000, '转回来');
+      turn(0); await p.until('innerWidth < innerHeight', 15_000, '转回来');
       launch(); await p.until("!document.body.classList.contains('floating')", 10_000, '回到应用'); await p.js('coolink.change({ floating: false })');
     });
-  } finally { set('system', 'user_rotation', 0); }
+  } finally { turn(0); }
 });
 step('展开折叠屏', async () => {
   await withDevice(async (p) => {
     try {
-      await p.js("coolink.open('chat')"); await p.press("document.getElementById('text')", '输入框'); await p.cdp('Input.insertText', { text: '写到一半' });
+      await p.js("coolink.open('chat')"); await p.type("document.getElementById('text')", '写到一半');
       adb('shell', 'wm', 'size', '1960x2200'); await p.until("document.body.classList.contains('wide')", 15_000, '展开后换成左右两边'); await wait(1500); shot(`${out}/展开.png`);
+      same('应用占的宽', await p.js('Math.round(innerWidth * devicePixelRatio)'), 1960);
       same('写到一半的话', await p.js("document.getElementById('text').value"), '写到一半'); same('所在的页', await p.js('coolink.panel.page'), 'chat');
     } finally { adb('shell', 'wm', 'size', 'reset'); }
     await p.until("!document.body.classList.contains('wide')", 15_000, '合上'); same('合上后写到一半的话', await p.js("document.getElementById('text').value"), '写到一半');

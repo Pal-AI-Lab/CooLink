@@ -36,9 +36,17 @@ export function createChat({ onLast }) {
   const nearEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   const toEnd = (smooth) => list.scrollTo({ top: list.scrollHeight, behavior: smooth ? 'smooth' : 'instant' });
   /** The line at the top of what is in sight, and how far from the top it stands. */
-  let read = null, wide = 0;
+  let read = null, wide = 0, at = 0;
   const under = () => { const top = list.getBoundingClientRect().top; for (const n of list.children) { const r = n.getBoundingClientRect(); if (r.bottom > top) return { n, y: r.top - top }; } return null; };
-  list.addEventListener('scroll', () => { read = under(); atEnd = jump.hidden = nearEnd(); if (from && list.scrollTop < NEAR) older(); }, { passive: true });
+  list.addEventListener('scroll', () => {
+    // the browser's own doing as the lines break anew: put right below
+    if (list.clientWidth !== wide) return;
+    const up = list.scrollTop < at;
+    at = list.scrollTop; read = under(); jump.hidden = nearEnd();
+    // on its way down to the end it is as good as there
+    if (jump.hidden) atEnd = true; else if (up) atEnd = false;
+    if (from && list.scrollTop < NEAR) older();
+  }, { passive: true });
   jump.addEventListener('click', () => toEnd(true));
   // the answers to a question, the keyboard or a fold take from its height: the last line stays in sight
   // in another width the lines break elsewhere, and the one being read stays
