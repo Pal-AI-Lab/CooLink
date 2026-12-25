@@ -29,8 +29,7 @@ const EDGES = `(() => { const s = getComputedStyle(document.documentElement); re
 
 step('打开', () => withDevice(async (p) => {
   await p.until(READY, 90_000, 'Coo 出来');
-  const [top, , bottom] = await p.js(EDGES);
-  yes(`状态栏 ${top}、手势条 ${bottom}:外壳没有告诉页面`, top > 0 && bottom > 0);
+  await p.until(`((e) => e[0] > 0 && e[2] > 0)(${EDGES})`, 10_000, '外壳告诉页面状态栏和手势条有多高');
   same('能做的事', await p.js('coolink.platform.can'), { notify: true, float: true, stay: true, discover: true, secret: true, packs: true });
 }));
 step('配对', () => withDevice(async (p) => {
@@ -132,6 +131,11 @@ step('字号', async () => {
     await withDevice(async (p) => { await p.until("getComputedStyle(document.documentElement).getPropertyValue('--text-scale').trim() === '1.5'", 10_000, '页面跟着变大'); await wait(800); shot(`${out}/大字号.png`); });
   } finally { set('system', 'font_scale', 1); await wait(2000); }
 });
+step('显示大小', async () => {
+  const fits = (dpi) => withDevice((p) => p.until(`devicePixelRatio === ${dpi / 160} && Math.abs(innerWidth * devicePixelRatio - 1080) < 4`, 15_000, `密度 ${dpi} 时页面和屏幕一样宽`));
+  try { for (const dpi of [540, 360, 480]) { adb('shell', 'wm', 'density', String(dpi)); await fits(dpi); } } finally { ask('shell', 'wm', 'density', 'reset'); }
+  await fits(420);
+});
 step('权限在系统里改了', async () => {
   await withDevice((p) => p.until(UP, 60_000, '连着'));
   home(); await wait(1000);
@@ -169,7 +173,7 @@ step('展开折叠屏', async () => {
       yes(`应用没占满内屏,只有 ${await p.js('innerWidth')}`, await p.js('Math.abs(innerWidth * devicePixelRatio - 1080) < 4'));
       same('写到一半的话', await p.js("document.getElementById('text').value"), '写到一半'); same('所在的页', await p.js('coolink.panel.page'), 'chat');
     } finally { ask('shell', 'wm', 'size', 'reset'); ask('shell', 'wm', 'density', 'reset'); }
-    await p.until("!document.body.classList.contains('wide')", 15_000, '合上'); same('合上后写到一半的话', await p.js("document.getElementById('text').value"), '写到一半');
+    await p.until("!document.body.classList.contains('wide')", 15_000, '合上'); await until('合上后页面和屏幕一样宽', () => p.js('Math.abs(innerWidth * devicePixelRatio - 1080) < 4')); same('合上后写到一半的话', await p.js("document.getElementById('text').value"), '写到一半');
     await p.js("(() => { const t = document.getElementById('text'); t.value = ''; t.dispatchEvent(new Event('input')); coolink.open('talk'); })()");
   });
 });
@@ -194,7 +198,7 @@ step('没有网', async () => {
 /* ---------- 走 ---------- */
 ask('root'); adb('wait-for-device');
 for (const k of ['window_animation_scale', 'transition_animation_scale']) set('global', k, 0);
-set('secure', 'show_ime_with_hard_keyboard', 1); set('system', 'accelerometer_rotation', 0);
+set('secure', 'show_ime_with_hard_keyboard', 1); set('system', 'notification_cooldown_enabled', 0); set('system', 'accelerometer_rotation', 0);
 ask('uninstall', PACKAGE); adb('install', `${root}dist/coolink.apk`); adb('logcat', '-c'); launch();
 const wrong = [], only = process.argv.slice(2);
 /** 系统的网页组件太旧时,只看说没说清楚。 */
