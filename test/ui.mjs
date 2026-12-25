@@ -29,8 +29,8 @@ const freePort = () => new Promise((ok) => { const s = createServer().listen(0, 
 const until = async (what, get) => { for (let i = 0; i < 150; i++) { const v = await get().catch(() => null); if (v) return v; await wait(100); } throw new Error(`等不到${what}`); };
 
 const only = process.argv.slice(2);
-// 被打断的那几次留下的浏览器资料,一份近百兆
-for (const d of readdirSync(tmpdir())) if (d.startsWith('coolink-ui-') && Date.now() - statSync(join(tmpdir(), d)).mtimeMs > 36e5) rmSync(join(tmpdir(), d), { recursive: true, force: true });
+// 被打断的那几次留下的浏览器资料,一份近百兆。几组同时开跑时会抢着删,谁删掉都行
+for (const d of readdirSync(tmpdir())) if (d.startsWith('coolink-ui-')) try { if (Date.now() - statSync(join(tmpdir(), d)).mtimeMs > 36e5) rmSync(join(tmpdir(), d), { recursive: true, force: true }); } catch { /* 别的一组正在删 */ }
 if (!only.length) rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const [port, debug] = [await freePort(), await freePort()], profile = mkdtempSync(join(tmpdir(), 'coolink-ui-'));

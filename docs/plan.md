@@ -13,7 +13,7 @@
 
 第 0、1、2、4、6、7 步搁置，内容留着，以后再捡起来。
 
-## 已经做完，还没提交
+## 已经做完
 
 - 界面、设备、来源三层；按能力分，不按平台名分；`?mock=alone` 占好不靠电脑的位置。
 - 窗口三档、四边让位、调试台、`npm run check:ui`。
@@ -21,8 +21,8 @@
 
 ## 第 0 步：把现有成果存好
 
-- [ ] 提交到 `dev/ui-workbench`。
-- [ ] 定往哪里推。当前登录的 GitHub 账号对 `Pal-AI-Lab/CooLink` 只有读权限，要么请团队给写权限，要么用自己的 fork 提 PR。第一次提 PR 要签 CLA。
+- [x] 提交到 `dev/ui-workbench`。
+- [x] 推到 `Pal-AI-Lab/CooLink` 的 `dev/ui-workbench`，从那里提 PR。第一次提要签 CLA，由提交的人自己签。
 
 ## 第 1 步：先能验证
 
